@@ -1,0 +1,33 @@
+{
+  "id": "perfect-world",
+  "judul": "Perfect World",
+  "judulAsli": "完美世界 (Wanmei Shijie)",
+  "warna": "#0b7a6b",
+  "status": "lengkap",
+  "catatanStatus": "18 ranah menurut satu wiki penggemar, dicocokkan dengan beberapa sumber lain. Nama ranah sangat beragam antar terjemahan. Belum dicek terhadap sejauh mana donghua atau manhuanya.",
+  "sumber": [
+    "Perfect World (PW) di novels-xianxiaxuanhuan wiki (fandom)",
+    "Artikel iMedia tentang ranah Perfect World",
+    "Tanya jawab tingkat ranah Perfect World di WebNovel"
+  ],
+  "ranah": [
+    { "nama": "Blood Transformation", "han": "搬血境", "kelompok": "Dunia bawah", "tahap": "Awal, Tengah, Akhir, Puncak", "alias": ["Blood Moving", "Moving Blood"], "ciri": "Menempa tubuh fisik." },
+    { "nama": "Heavenly Passage", "han": "洞天境", "kelompok": "Dunia bawah", "tahap": "Passage 1–10", "alias": ["Cave Heaven", "Grotto-Heaven"], "ciri": "Memahami penciptaan langit dan bumi." },
+    { "nama": "Spiritualization", "han": "化灵境", "kelompok": "Dunia bawah", "tahap": "Awal, Tengah, Akhir, Puncak", "alias": ["Spirit Transformation"], "ciri": "Membentuk ulang diri sejati." },
+    { "nama": "Symbol Engraving", "han": "铭纹境", "kelompok": "Dunia bawah", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["Engravement", "Inscription"], "ciri": "Menorehkan simbol pada tubuh." },
+    { "nama": "Formation Arrangement", "han": "列阵境", "kelompok": "Dunia bawah", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["Array"], "ciri": "Mengukir formasi di dalam tubuh." },
+    { "nama": "Venerable", "han": "尊者境", "kelompok": "Dunia bawah", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": [], "ciri": "" },
+    { "nama": "Divine Flame", "han": "神火境", "kelompok": "Dunia atas", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["Divine Fire"], "ciri": "" },
+    { "nama": "True Self", "han": "真一境", "kelompok": "Dunia atas", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["True One"], "ciri": "Dianggap ambang untuk menjadi dewa." },
+    { "nama": "Saint Sacrifice", "han": "圣祭领域", "kelompok": "Dunia atas", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["Holy Sacrifice", "Sacred Sacrifice"], "ciri": "Ranah transisi khusus.", "catatan": "Menurut satu sumber, ranah ini bisa dilewati." },
+    { "nama": "Heavenly God", "han": "天神境", "kelompok": "Dunia atas", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["Celestial God"], "ciri": "" },
+    { "nama": "Void Dao", "han": "虚道境", "kelompok": "Dunia atas", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": [], "ciri": "" },
+    { "nama": "Self-Severing", "han": "斩我境", "kelompok": "Dunia atas", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["Slaying Self", "Slaying Me"], "ciri": "" },
+    { "nama": "Self-Release", "han": "遁一境", "kelompok": "Dunia atas", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["Escaping One"], "ciri": "" },
+    { "nama": "Supreme", "han": "至尊境", "kelompok": "Dunia atas", "tahap": "Awal, Tengah, Akhir, Sempurna", "alias": ["Supreme Being"], "ciri": "" },
+    { "nama": "True Immortal", "han": "真仙", "kelompok": "Alam abadi", "tahap": "Awal, Tengah, Akhir, Puncak", "alias": [], "ciri": "" },
+    { "nama": "Immortal King", "han": "仙王", "kelompok": "Alam abadi", "tahap": "Awal, Tengah, Akhir, Puncak", "alias": [], "ciri": "", "catatan": "Menurut wiki sumber, ada tingkat tambahan di ranah ini: Immortal Giant, Ancient Immortal Giant, dan Supreme Immortal Giant." },
+    { "nama": "Quasi-Immortal Emperor", "han": "准仙帝", "kelompok": "Alam abadi", "tahap": "Awal, Tengah, Akhir, Puncak, lalu Rebirth dan Sublimation", "alias": [], "ciri": "" },
+    { "nama": "Immortal Emperor", "han": "仙帝", "kelompok": "Alam abadi", "tahap": "", "alias": [], "ciri": "Ranah tertinggi pada daftar ini." }
+  ]
+}

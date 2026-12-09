@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tangga Ranah Kultivasi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --kertas: #eef1f4;
+    --tinta: #1a2433;
+    --redup: #55627a;
+    --garis: #cdd5df;
+    --warna: #3d4fb8;
+    --display: "Marcellus", Georgia, "Times New Roman", serif;
+    --isi: "Source Sans 3", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--kertas);
+    color: var(--tinta);
+    font-family: var(--isi);
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .bungkus { max-width: 640px; margin: 0 auto; padding: 24px 16px 56px; }
+
+  h1 {
+    font-family: var(--display);
+    font-weight: 400;
+    font-size: 2rem;
+    line-height: 1.15;
+    margin: 0 0 6px;
+  }
+  .sub { margin: 0 0 22px; color: var(--redup); }
+
+  /* tab judul */
+  .tab {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 2px 0 10px;
+    margin: 0 -16px 8px;
+    padding-left: 16px;
+    padding-right: 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab button {
+    flex: 0 0 auto;
+    font: inherit;
+    font-weight: 600;
+    color: var(--tinta);
+    background: #fff;
+    border: 2px solid var(--garis);
+    border-radius: 999px;
+    padding: 8px 16px;
+    cursor: pointer;
+  }
+  .tab button[aria-selected="true"] {
+    color: #fff;
+    border-color: transparent;
+  }
+  button:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--tinta);
+    outline-offset: 2px;
+  }
+
+  /* kepala judul */
+  .kepala { margin: 18px 0 16px; padding-left: 14px; border-left: 6px solid var(--warna); }
+  .kepala h2 {
+    font-family: var(--display);
+    font-weight: 400;
+    font-size: 1.6rem;
+    line-height: 1.2;
+    margin: 0;
+  }
+  .asli { color: var(--redup); margin: 2px 0 8px; }
+  .status { margin: 0; font-size: 0.95rem; }
+  .lencana {
+    display: inline-block;
+    font-weight: 600;
+    font-size: 0.85rem;
+    padding: 1px 10px;
+    border-radius: 999px;
+    margin-right: 6px;
+    background: var(--warna);
+    color: #fff;
+  }
+  .lencana.belum { background: #fff; color: var(--tinta); border: 2px solid var(--garis); }
+
+  .alat { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; gap: 12px; }
+  .alat span { color: var(--redup); font-size: 0.95rem; }
+  .alat button {
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--tinta);
+    background: #fff;
+    border: 2px solid var(--garis);
+    border-radius: 8px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+
+  /* tangga */
+  .tangga { list-style: none; margin: 0; padding: 0; }
+  .kelompok {
+    margin: 18px 0 6px;
+    font-family: var(--display);
+    font-size: 1.05rem;
+    color: var(--redup);
+  }
+  .anak { margin: 0 0 6px; }
+  .anak details {
+    border-radius: 10px;
+    border: 1px solid rgba(26, 36, 51, 0.12);
+    overflow: hidden;
+  }
+  .anak summary {
+    list-style: none;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 12px 14px;
+    cursor: pointer;
+  }
+  .anak summary::-webkit-details-marker { display: none; }
+  .no {
+    flex: 0 0 auto;
+    min-width: 1.6em;
+    font-family: var(--display);
+    font-size: 1.15rem;
+  }
+  .nama { flex: 1 1 auto; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .han { flex: 0 0 auto; font-size: 0.95rem; opacity: 0.85; }
+  .isi { padding: 0 14px 14px 14px; font-size: 0.97rem; }
+  .isi p { margin: 6px 0 0; }
+  .isi .label { font-weight: 600; }
+  .gelap { color: #fff; }
+  .terang { color: var(--tinta); }
+
+  .sumber { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--garis); font-size: 0.9rem; color: var(--redup); }
+  .sumber p { margin: 0 0 6px; }
+  .sumber ul { margin: 0; padding-left: 20px; }
+  .pesan { background: #fff; border: 2px solid var(--garis); border-radius: 10px; padding: 14px; }
+</style>
+</head>
+<body>
+<div class="bungkus">
+  <h1>Tangga Ranah Kultivasi</h1>
+  <p class="sub">Urutan ranah dari beberapa komik manhua, dari yang terendah ke tertinggi.</p>
+
+  <div class="tab" id="tab" role="tablist" aria-label="Pilih judul komik"></div>
+  <div id="isi" aria-live="polite">
+    <p class="pesan">Memuat data…</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var tabEl = document.getElementById("tab");
+  var isiEl = document.getElementById("isi");
+  var semua = [];
+  var aktif = 0;
+  var terbalik = false;
+
+  function campur(hex, dasar, t) {
+    var a = parseInt(hex.slice(1), 16);
+    var b = parseInt(dasar.slice(1), 16);
+    var r = Math.round(((a >> 16) & 255) * t + ((b >> 16) & 255) * (1 - t));
+    var g = Math.round(((a >> 8) & 255) * t + ((b >> 8) & 255) * (1 - t));
+    var bl = Math.round((a & 255) * t + (b & 255) * (1 - t));
+    return "rgb(" + r + "," + g + "," + bl + ")";
+  }
+
+  function el(tag, kelas, teks) {
+    var e = document.createElement(tag);
+    if (kelas) e.className = kelas;
+    if (teks !== undefined) e.textContent = teks;
+    return e;
+  }
+
+  function gambarTab() {
+    tabEl.innerHTML = "";
+    semua.forEach(function (d, i) {
+      var b = el("button", "", d.judul);
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", i === aktif ? "true" : "false");
+      if (i === aktif) b.style.background = d.warna;
+      b.addEventListener("click", function () {
+        aktif = i;
+        terbalik = false;
+        history.replaceState(null, "", "#" + d.id);
+        gambarTab();
+        gambarJudul();
+      });
+      tabEl.appendChild(b);
+    });
+  }
+
+  function gambarJudul() {
+    var d = semua[aktif];
+    var n = d.ranah.length;
+    isiEl.innerHTML = "";
+    isiEl.style.setProperty("--warna", d.warna);
+
+    var kepala = el("div", "kepala");
+    kepala.style.borderLeftColor = d.warna;
+    kepala.appendChild(el("h2", "", d.judul));
+    kepala.appendChild(el("p", "asli", d.judulAsli));
+    var st = el("p", "status");
+    var lc = el("span", d.status === "lengkap" ? "lencana" : "lencana belum", d.status === "lengkap" ? "Lengkap" : "Belum lengkap");
+    if (d.status === "lengkap") lc.style.background = d.warna;
+    st.appendChild(lc);
+    st.appendChild(document.createTextNode(d.catatanStatus || ""));
+    kepala.appendChild(st);
+    isiEl.appendChild(kepala);
+
+    var alat = el("div", "alat");
+    alat.appendChild(el("span", "", n + " ranah"));
+    var tb = el("button", "", terbalik ? "Tertinggi di atas" : "Terendah di atas");
+    tb.type = "button";
+    tb.addEventListener("click", function () {
+      terbalik = !terbalik;
+      gambarJudul();
+    });
+    alat.appendChild(tb);
+    isiEl.appendChild(alat);
+
+    var daftar = el("ol", "tangga");
+    var urut = [];
+    for (var i = 0; i < n; i++) urut.push(i);
+    if (terbalik) urut.reverse();
+
+    var kelompokTerakhir = null;
+    urut.forEach(function (i) {
+      var r = d.ranah[i];
+      var p = n > 1 ? i / (n - 1) : 1;
+
+      if (r.kelompok && r.kelompok !== kelompokTerakhir) {
+        var kh = el("li", "kelompok", r.kelompok);
+        kh.setAttribute("aria-hidden", "true");
+        daftar.appendChild(kh);
+        kelompokTerakhir = r.kelompok;
+      }
+
+      var li = el("li", "anak");
+      var geser = Math.round(p * Math.min(window.innerWidth * 0.12, 90));
+      li.style.marginLeft = geser + "px";
+
+      var det = document.createElement("details");
+      var kuat = 0.1 + p * 0.82;
+      det.style.background = campur(d.warna, "#eef1f4", kuat);
+      det.className = kuat > 0.5 ? "gelap" : "terang";
+
+      var sm = document.createElement("summary");
+      sm.appendChild(el("span", "no", String(i + 1)));
+      sm.appendChild(el("span", "nama", r.nama));
+      if (r.han) sm.appendChild(el("span", "han", r.han));
+      det.appendChild(sm);
+
+      var isi = el("div", "isi");
+      if (r.tahap) {
+        var p1 = el("p");
+        p1.appendChild(el("span", "label", "Tahap: "));
+        p1.appendChild(document.createTextNode(r.tahap));
+        isi.appendChild(p1);
+      }
+      if (r.ciri) isi.appendChild(el("p", "", r.ciri));
+      if (r.alias && r.alias.length) {
+        var p2 = el("p");
+        p2.appendChild(el("span", "label", "Nama lain: "));
+        p2.appendChild(document.createTextNode(r.alias.join(", ")));
+        isi.appendChild(p2);
+      }
+      if (r.catatan) isi.appendChild(el("p", "", r.catatan));
+      if (!isi.childNodes.length) isi.appendChild(el("p", "", "Belum ada keterangan tambahan."));
+      det.appendChild(isi);
+
+      li.appendChild(det);
+      daftar.appendChild(li);
+    });
+    isiEl.appendChild(daftar);
+
+    if (d.sumber && d.sumber.length) {
+      var sb = el("div", "sumber");
+      sb.appendChild(el("p", "", "Sumber data (wiki penggemar, bukan sumber resmi):"));
+      var ul = el("ul");
+      d.sumber.forEach(function (s) { ul.appendChild(el("li", "", s)); });
+      sb.appendChild(ul);
+      isiEl.appendChild(sb);
+    }
+  }
+
+  function gagal(pesan) {
+    isiEl.innerHTML = "";
+    isiEl.appendChild(el("p", "pesan", pesan));
+  }
+
+  fetch("daftar.json")
+    .then(function (r) { return r.json(); })
+    .then(function (berkas) {
+      return Promise.all(berkas.map(function (f) {
+        return fetch(f).then(function (r) { return r.json(); });
+      }));
+    })
+    .then(function (data) {
+      semua = data;
+      var h = location.hash.replace("#", "");
+      for (var i = 0; i < semua.length; i++) {
+        if (semua[i].id === h) aktif = i;
+      }
+      gambarTab();
+      gambarJudul();
+    })
+    .catch(function () {
+      gagal("Data tidak bisa dimuat. Pastikan semua file (daftar.json dan file .json tiap judul) ada di folder yang sama dengan index.html, lalu buka lewat alamat GitHub Pages, bukan langsung dari penyimpanan HP.");
+    });
+})();
+</script>
+</body>
+</html>

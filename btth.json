@@ -1,0 +1,26 @@
+{
+  "id": "btth",
+  "judul": "Battle Through the Heavens",
+  "judulAsli": "斗破苍穹 (Doupo Cangqiong)",
+  "warna": "#b3202e",
+  "status": "lengkap",
+  "catatanStatus": "11 ranah inti. Belum dicek terhadap sejauh mana manhuanya sudah memunculkan ranah-ranah ini.",
+  "sumber": [
+    "Wikipedia: Fights Break Spheres",
+    "Battle Through the Heavens Wiki (fandom)",
+    "Panduan sistem kultivasi BTTH (guoman)"
+  ],
+  "ranah": [
+    { "nama": "Dou Zhi Qi", "han": "斗之气", "tahap": "Duan 1–9", "alias": [], "ciri": "Tahap paling awal menyerap Dou Qi." },
+    { "nama": "Dou Zhe", "han": "斗者", "tahap": "Bintang 1–9", "alias": [], "ciri": "Mulai bisa memanfaatkan Dou Qi untuk bertarung." },
+    { "nama": "Dou Shi", "han": "斗师", "tahap": "Bintang 1–9", "alias": [], "ciri": "Dou Qi berubah menjadi cairan energi dan bisa dibentuk menjadi jubah Dou Qi." },
+    { "nama": "Da Dou Shi", "han": "大斗师", "tahap": "Bintang 1–9", "alias": [], "ciri": "Mampu membentuk baju zirah Dou Qi." },
+    { "nama": "Dou Ling", "han": "斗灵", "tahap": "Bintang 1–9", "alias": [], "ciri": "Mampu memadatkan Dou Qi menjadi bentuk senjata." },
+    { "nama": "Dou Wang", "han": "斗王", "tahap": "Bintang 1–9", "alias": [], "ciri": "Ranah yang cukup tinggi; praktisi bisa mengisi posisi seperti tetua sekte." },
+    { "nama": "Dou Huang", "han": "斗皇", "tahap": "Bintang 1–9", "alias": [], "ciri": "Mampu menarik Dou Qi dalam jumlah besar dari sekitarnya." },
+    { "nama": "Dou Zong", "han": "斗宗", "tahap": "Bintang 1–9", "alias": [], "ciri": "Mampu terbang tanpa sayap Dou Qi. Jaraknya dari Dou Huang sangat jauh." },
+    { "nama": "Dou Zun", "han": "斗尊", "tahap": "Bintang 1–9", "alias": [], "ciri": "Pencapaian tertinggi di klan besar atau sekte." },
+    { "nama": "Dou Sheng", "han": "斗圣", "tahap": "Bintang 1–9", "alias": [], "ciri": "", "catatan": "Beberapa sumber menyisipkan Ban Sheng (setengah Sheng) sebelum ranah ini. Tidak semua daftar mencantumkannya." },
+    { "nama": "Dou Di", "han": "斗帝", "tahap": "Tanpa bintang (menurut satu sumber)", "alias": [], "ciri": "Ranah tertinggi.", "catatan": "Beberapa sumber menyisipkan Ban Di (setengah Di) sebelum ranah ini. Pembagian bintang Dou Di berbeda antar sumber." }
+  ]
+}
