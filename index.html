@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eef1f4">
+<title>Tangga Ranah Kultivasi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="atas">
+  <div class="atas-isi">
+    <input id="cari" type="search" placeholder="Cari ranah, nama lain, atau tulisan Han" aria-label="Cari ranah" autocomplete="off">
+    <button id="btnPengaturan" class="ikon" type="button" aria-label="Pengaturan tampilan">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.5" style="fill:var(--surf)"/>
+        <line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.5" style="fill:var(--surf)"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main class="bungkus">
+  <h1>Tangga Ranah Kultivasi</h1>
+  <p class="sub">Urutan ranah dari beberapa komik manhua, dari yang terendah ke tertinggi.</p>
+
+  <div class="tab" id="tab" role="tablist" aria-label="Pilih judul komik"></div>
+
+  <div class="alat">
+    <div class="seg" data-key="tata" role="group" aria-label="Tata letak">
+      <button type="button" data-val="tangga">Tangga</button>
+      <button type="button" data-val="rapat">Daftar</button>
+      <button type="button" data-val="kartu">Kartu</button>
+      <button type="button" data-val="garis">Garis waktu</button>
+    </div>
+    <button id="btnUrut" class="kecil" type="button"></button>
+  </div>
+
+  <div id="isi" aria-live="polite"><p class="pesan">Memuat data…</p></div>
+</main>
+
+<div id="tirai" class="tirai" aria-hidden="true"></div>
+<section id="lembar" class="lembar" role="dialog" aria-modal="true" aria-labelledby="jdlPengaturan" aria-hidden="true">
+  <div class="lembar-kepala">
+    <h2 id="jdlPengaturan">Pengaturan tampilan</h2>
+    <button id="btnTutup" class="kecil" type="button">Selesai</button>
+  </div>
+
+  <h3>Tema</h3>
+  <div class="baris-set"><span class="lbl">Mode</span>
+    <div class="seg" data-key="mode" role="group" aria-label="Mode warna">
+      <button type="button" data-val="terang">Terang</button>
+      <button type="button" data-val="gelap">Gelap</button>
+      <button type="button" data-val="sistem">Ikut sistem</button>
+    </div>
+  </div>
+  <div class="baris-set"><span class="lbl">Palet warna</span>
+    <div class="seg" data-key="palet" id="segPalet" role="group" aria-label="Palet warna"></div>
+  </div>
+  <div class="baris-set"><span class="lbl">Warna ranah</span>
+    <div class="seg" data-key="aksen" role="group" aria-label="Sumber warna ranah">
+      <button type="button" data-val="judul">Per judul</button>
+      <button type="button" data-val="seragam">Seragam</button>
+    </div>
+  </div>
+
+  <h3>Huruf</h3>
+  <div class="baris-set"><span class="lbl">Ukuran: <output id="outUkuran"></output></span>
+    <input type="range" data-key="ukuran" min="14" max="22" step="1" aria-label="Ukuran huruf">
+  </div>
+  <div class="baris-set"><span class="lbl">Jenis huruf</span>
+    <div class="seg" data-key="huruf" role="group" aria-label="Jenis huruf">
+      <button type="button" data-val="standar">Standar</button>
+      <button type="button" data-val="serif">Serif</button>
+      <button type="button" data-val="sistem">Bawaan HP</button>
+    </div>
+  </div>
+
+  <h3>Bentuk</h3>
+  <div class="baris-set"><span class="lbl">Kerapatan</span>
+    <div class="seg" data-key="rapat" role="group" aria-label="Kerapatan">
+      <button type="button" data-val="longgar">Longgar</button>
+      <button type="button" data-val="nyaman">Nyaman</button>
+      <button type="button" data-val="rapat">Rapat</button>
+    </div>
+  </div>
+  <div class="baris-set"><span class="lbl">Sudut</span>
+    <div class="seg" data-key="sudut" role="group" aria-label="Sudut">
+      <button type="button" data-val="tajam">Tajam</button>
+      <button type="button" data-val="sedang">Sedang</button>
+      <button type="button" data-val="bulat">Bulat</button>
+    </div>
+  </div>
+  <div class="baris-set"><span class="lbl">Geseran tangga: <output id="outGeser"></output></span>
+    <input type="range" data-key="geser" min="0" max="150" step="10" aria-label="Geseran tangga">
+  </div>
+
+  <h3>Isi yang ditampilkan</h3>
+  <label class="sakelar"><span>Nomor urut</span><input type="checkbox" data-key="tampilNomor"></label>
+  <label class="sakelar"><span>Tulisan Han</span><input type="checkbox" data-key="tampilHan"></label>
+  <label class="sakelar"><span>Tahap di dalam ranah</span><input type="checkbox" data-key="tampilTahap"></label>
+  <label class="sakelar"><span>Nama lain</span><input type="checkbox" data-key="tampilAlias"></label>
+  <label class="sakelar"><span>Ciri dan catatan</span><input type="checkbox" data-key="tampilCiri"></label>
+  <label class="sakelar"><span>Judul kelompok (wilayah/alam)</span><input type="checkbox" data-key="tampilKelompok"></label>
+  <label class="sakelar"><span>Buka semua rincian</span><input type="checkbox" data-key="bukaSemua"></label>
+
+  <button id="btnReset" class="kecil lebar" type="button">Kembalikan ke pengaturan awal</button>
+  <p class="catatan-kecil">Pengaturan tersimpan di browser ini saja.</p>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
