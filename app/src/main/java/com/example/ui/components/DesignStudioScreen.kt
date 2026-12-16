@@ -20,10 +20,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -31,6 +41,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,9 +65,13 @@ import com.example.data.DisplaySettings
 import com.example.data.FontChoice
 import com.example.data.LayoutMode
 import com.example.data.PaletteId
+import com.example.data.ReleaseInfo
 import com.example.data.ThemeMode
+import com.example.data.UpdateState
 import com.example.ui.theme.LocalRanahPalette
 import com.example.ui.theme.RanahPalettes
+import com.example.ui.theme.contrastTextFor
+import java.io.File
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -61,8 +79,15 @@ import kotlin.math.roundToInt
 fun DesignStudioScreen(
     settings: DisplaySettings,
     previewAccent: Color,
+    appVersion: String,
+    updateRepo: String,
+    updateState: UpdateState,
     onUpdate: ((DisplaySettings) -> DisplaySettings) -> Unit,
     onReset: () -> Unit,
+    onRepoChange: (String) -> Unit,
+    onCheckUpdate: () -> Unit,
+    onDownloadUpdate: (ReleaseInfo) -> Unit,
+    onInstallUpdate: (File) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalRanahPalette.current
@@ -374,6 +399,201 @@ fun DesignStudioScreen(
                 onCheckedChange = { v -> onUpdate { it.copy(bukaSemua = v) } },
                 testTag = "toggle_buka_semua"
             )
+        }
+
+        // In-App Update section
+        StudioCardSection(title = "Pembaruan Aplikasi") {
+            var repoDraft by remember(updateRepo) { mutableStateOf(updateRepo) }
+            val fieldColors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = palette.ink,
+                unfocusedTextColor = palette.ink,
+                focusedBorderColor = palette.aksen,
+                unfocusedBorderColor = palette.garis,
+                focusedLabelColor = palette.aksen,
+                unfocusedLabelColor = palette.redup,
+                cursorColor = palette.aksen
+            )
+
+            Text(
+                text = "Versi terpasang: v$appVersion",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.ink
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = repoDraft,
+                onValueChange = {
+                    repoDraft = it
+                    onRepoChange(it)
+                },
+                label = { Text("Repositori GitHub (pemilik/nama)") },
+                singleLine = true,
+                shape = cornerShape,
+                colors = fieldColors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("update_repo_input")
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when (updateState) {
+                is UpdateState.Idle -> {
+                    Button(
+                        onClick = onCheckUpdate,
+                        shape = cornerShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.aksen,
+                            contentColor = contrastTextFor(palette.aksen)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("check_update_button")
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Periksa Pembaruan")
+                    }
+                }
+
+                is UpdateState.Checking -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = palette.aksen
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Memeriksa rilis terbaru di GitHub…", style = MaterialTheme.typography.bodyMedium, color = palette.redup)
+                    }
+                }
+
+                is UpdateState.UpToDate -> {
+                    Text(
+                        text = "Aplikasi sudah versi terbaru (${updateState.latestTag}).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.ink
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onCheckUpdate,
+                        shape = cornerShape,
+                        border = BorderStroke(1.5.dp, palette.garis),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text("Periksa Lagi", color = palette.ink)
+                    }
+                }
+
+                is UpdateState.Available -> {
+                    val rel = updateState.release
+                    Text(
+                        text = "Versi baru tersedia: ${rel.title} (${rel.tagName})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.aksen
+                    )
+                    if (rel.notes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = rel.notes.take(280),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.redup
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (rel.apkDownloadUrl != null) {
+                        Button(
+                            onClick = { onDownloadUpdate(rel) },
+                            shape = cornerShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.aksen,
+                                contentColor = contrastTextFor(palette.aksen)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("download_update_button")
+                        ) {
+                            Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Unduh & Pasang (${rel.apkName ?: "APK"})")
+                        }
+                    } else {
+                        Text(
+                            text = "Rilis ini belum memiliki file APK yang terlampir.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.redup
+                        )
+                    }
+                }
+
+                is UpdateState.Downloading -> {
+                    val pct = (updateState.progress * 100f).roundToInt()
+                    Text(
+                        text = "Mengunduh pembaruan… $pct%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.ink
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { updateState.progress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = palette.aksen,
+                        trackColor = palette.garis
+                    )
+                }
+
+                is UpdateState.ReadyToInstall -> {
+                    Text(
+                        text = "File APK siap dipasang (${updateState.release.tagName}).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.ink
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { onInstallUpdate(updateState.apkFile) },
+                        shape = cornerShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.aksen,
+                            contentColor = contrastTextFor(palette.aksen)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("install_update_button")
+                    ) {
+                        Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Pasang Pembaruan Sekarang")
+                    }
+                }
+
+                is UpdateState.Error -> {
+                    Text(
+                        text = updateState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.redup
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onCheckUpdate,
+                        shape = cornerShape,
+                        border = BorderStroke(1.5.dp, palette.garis),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text("Coba Lagi", color = palette.ink)
+                    }
+                }
+            }
         }
 
         OutlinedButton(

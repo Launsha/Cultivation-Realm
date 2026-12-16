@@ -3,13 +3,16 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AppUpdater
 import com.example.data.CultivationRealm
 import com.example.data.CultivationRepository
 import com.example.data.CustomRealmRecord
 import com.example.data.DisplaySettings
 import com.example.data.ManhuaSeries
+import com.example.data.ReleaseInfo
 import com.example.data.SearchMatch
 import com.example.data.SettingsStore
+import com.example.data.UpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,18 +44,26 @@ data class MainUiState(
     val detailSheetRealm: Pair<Int, Int>? = null,
     val expandedRealms: Set<String> = emptySet(),
     val highlightedRealmId: String? = null,
-    val scrollToRealmId: String? = null
+    val scrollToRealmId: String? = null,
+    val appVersion: String = "1.0",
+    val updateRepo: String = AppUpdater.DEFAULT_REPO,
+    val updateState: UpdateState = UpdateState.Idle
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = CultivationRepository(application)
     private val settingsStore = SettingsStore(application)
+    private val updater = AppUpdater(application)
 
     private var baseSeries: List<ManhuaSeries> = emptyList()
     private var customRecords: List<CustomRealmRecord> = emptyList()
 
     private val _uiState = MutableStateFlow(
-        MainUiState(settings = settingsStore.load())
+        MainUiState(
+            settings = settingsStore.load(),
+            appVersion = updater.getCurrentVersionName(),
+            updateRepo = updater.getRepo()
+        )
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
@@ -150,8 +161,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ciri: String,
         catatan: String
     ) {
-        val cleanName = nama.trim()
-        if (cleanName.isEmpty()) return
+        val cleanName = nama.trim().ifEmpty {
+            han.trim().ifEmpty {
+                kelompok.trim().ifEmpty { "Ranah Tanpa Nama" }
+            }
+        }
 
         val aliases = aliasCsv
             .split(",")
@@ -233,6 +247,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun consumeScrollRequest() {
         _uiState.update { it.copy(scrollToRealmId = null) }
+    }
+
+    fun updateGithubRepo(repo: String) {
+        updater.setRepo(repo)
+        _uiState.update { it.copy(updateRepo = updater.getRepo()) }
+    }
+
+    fun checkForAppUpdate() {
+        val repo = _uiState.value.updateRepo
+        _uiState.update { it.copy(updateState = UpdateState.Checking) }
+        viewModelScope.launch {
+            val result = updater.checkForUpdate(repo)
+            _uiState.update { it.copy(updateState = result) }
+        }
+    }
+
+    fun downloadAndInstallUpdate(release: ReleaseInfo) {
+        _uiState.update { it.copy(updateState = UpdateState.Downloading(0f, release)) }
+        viewModelScope.launch {
+            val result = updater.downloadApk(release) { progress ->
+                _uiState.update { it.copy(updateState = UpdateState.Downloading(progress, release)) }
+            }
+            result.fold(
+                onSuccess = { apkFile ->
+                    _uiState.update { it.copy(updateState = UpdateState.ReadyToInstall(apkFile, release)) }
+                    updater.installApk(apkFile)
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            updateState = UpdateState.Error(
+                                err.message ?: "Gagal mengunduh file pembaruan."
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun triggerInstallApk(file: java.io.File) {
+        updater.installApk(file)
     }
 
     fun searchMatches(

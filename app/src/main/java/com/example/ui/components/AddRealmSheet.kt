@@ -127,7 +127,7 @@ fun AddRealmSheet(
                         color = palette.ink
                     )
                     Text(
-                        text = "Tersimpan lokal di perangkatmu dan dapat dihapus kapan saja.",
+                        text = "Semua kolom bersifat opsional — isi seperlunya saja.",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.redup
                     )
@@ -245,11 +245,11 @@ fun AddRealmSheet(
                 }
             }
 
-            // Inputs
+            // Inputs (all optional)
             OutlinedTextField(
                 value = nama,
                 onValueChange = { nama = it },
-                label = { Text("Nama Ranah *") },
+                label = { Text("Nama Ranah (opsional)") },
                 placeholder = { Text("Contoh: World Creation") },
                 singleLine = true,
                 shape = shape,
@@ -367,7 +367,7 @@ fun AddRealmSheet(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            val canSubmit = nama.isNotBlank() && selectedSeries != null
+            val canSubmit = selectedSeries != null
             val accentColor = selectedSeries?.let { parseHexColor(it.warna, palette.aksen) } ?: palette.aksen
             Button(
                 onClick = {

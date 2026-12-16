@@ -573,8 +573,15 @@ fun MainScreen(viewModel: MainViewModel) {
                     DesignStudioScreen(
                         settings = settings,
                         previewAccent = activeAccent,
+                        appVersion = state.appVersion,
+                        updateRepo = state.updateRepo,
+                        updateState = state.updateState,
                         onUpdate = viewModel::updateSettings,
                         onReset = viewModel::resetSettings,
+                        onRepoChange = viewModel::updateGithubRepo,
+                        onCheckUpdate = viewModel::checkForAppUpdate,
+                        onDownloadUpdate = viewModel::downloadAndInstallUpdate,
+                        onInstallUpdate = viewModel::triggerInstallApk,
                         modifier = Modifier.widthIn(max = 680.dp)
                     )
                 }
