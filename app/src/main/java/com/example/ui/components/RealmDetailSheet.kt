@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,7 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.CultivationRealm
@@ -46,10 +49,12 @@ fun RealmDetailSheet(
     realm: CultivationRealm,
     realmIndex: Int,
     seriesAccent: Color,
+    onCopySuccess: (String) -> Unit,
     onDeleteCustom: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
     val palette = LocalRanahPalette.current
+    val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val p = if (series.ranah.size > 1) realmIndex.toFloat() / (series.ranah.size - 1).toFloat() else 1f
     val tierColor = mixColor(seriesAccent, palette.bg, 0.25f + p * 0.75f)
@@ -141,23 +146,58 @@ fun RealmDetailSheet(
                 )
             }
 
-            if (realm.isCustom && onDeleteCustom != null) {
-                Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedButton(
-                    onClick = onDeleteCustom,
+                    onClick = {
+                        val summary = buildString {
+                            append("${realm.nama}")
+                            if (realm.han.isNotBlank()) append(" (${realm.han})")
+                            append("\n${series.judul} — Ranah ke-${realmIndex + 1}")
+                            if (realm.kelompok.isNotBlank()) append("\nWilayah: ${realm.kelompok}")
+                            if (realm.tahap.isNotBlank()) append("\nTahap: ${realm.tahap}")
+                            if (realm.alias.isNotEmpty()) append("\nNama lain: ${realm.alias.joinToString(", ")}")
+                            if (realm.ciri.isNotBlank()) append("\nCiri: ${realm.ciri}")
+                            if (realm.catatan.isNotBlank()) append("\nCatatan: ${realm.catatan}")
+                        }
+                        clipboard.setText(AnnotatedString(summary))
+                        onCopySuccess("Info \"${realm.nama}\" disalin")
+                    },
                     border = BorderStroke(1.5.dp, palette.garis),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .heightIn(min = 48.dp)
-                        .testTag("detail_delete_custom_button")
+                        .testTag("detail_copy_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
+                        imageVector = Icons.Outlined.ContentCopy,
                         contentDescription = null,
                         modifier = Modifier.padding(end = 6.dp)
                     )
-                    Text("Hapus Ranah Kustom")
+                    Text("Salin Info")
+                }
+
+                if (realm.isCustom && onDeleteCustom != null) {
+                    OutlinedButton(
+                        onClick = onDeleteCustom,
+                        border = BorderStroke(1.5.dp, palette.garis),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_delete_custom_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                        Text("Hapus")
+                    }
                 }
             }
         }

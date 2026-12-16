@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,25 +48,34 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.AccentSource
@@ -102,14 +113,39 @@ fun MainScreen(viewModel: MainViewModel) {
     val palette = LocalRanahPalette.current
     val settings = state.settings
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val haptics = LocalHapticFeedback.current
 
     val seriesList = (state.loadState as? SeriesLoadState.Success)?.series.orEmpty()
     val activeIndex = state.activeSeriesIndex.coerceIn(0, (seriesList.size - 1).coerceAtLeast(0))
     val activeSeries = seriesList.getOrNull(activeIndex)
-    val activeAccent = if (activeSeries != null && settings.aksen == AccentSource.JUDUL) {
-        parseHexColor(activeSeries.warna, palette.aksen)
-    } else {
-        palette.aksen
+    val activeAccent = remember(activeSeries?.warna, settings.aksen, palette.aksen) {
+        if (activeSeries != null && settings.aksen == AccentSource.JUDUL) {
+            parseHexColor(activeSeries.warna, palette.aksen)
+        } else {
+            palette.aksen
+        }
+    }
+
+    // Show feedback snackbars (with optional Undo for deleted custom realms)
+    LaunchedEffect(state.message?.id) {
+        val msg = state.message ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = msg.text,
+            actionLabel = if (msg.showUndoDelete) "Urungkan" else null,
+            duration = if (msg.showUndoDelete) SnackbarDuration.Long else SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed && msg.showUndoDelete) {
+            viewModel.undoDeleteCustomRealm()
+        }
+        viewModel.consumeMessage()
+    }
+
+    // Scroll back to top smoothly when switching series tab (unless jumping from search)
+    LaunchedEffect(activeIndex) {
+        if (state.scrollToRealmId == null && listState.firstVisibleItemIndex > 0) {
+            listState.animateScrollToItem(0)
+        }
     }
 
     if (state.activeTab != AppTab.JELAJAH) {
@@ -118,10 +154,21 @@ fun MainScreen(viewModel: MainViewModel) {
         }
     }
 
-    val searchMatches by remember(seriesList, state.searchQuery, state.searchSeriesFilterId) {
+    // Debounce search queries for silky-smooth typing
+    var debouncedQuery by remember { mutableStateOf(state.searchQuery) }
+    LaunchedEffect(state.searchQuery) {
+        if (state.searchQuery.isEmpty()) {
+            debouncedQuery = ""
+        } else {
+            delay(140)
+            debouncedQuery = state.searchQuery
+        }
+    }
+
+    val searchMatches by remember(seriesList, debouncedQuery, state.searchSeriesFilterId) {
         derivedStateOf {
-            if (state.searchQuery.trim().isNotEmpty()) {
-                viewModel.searchMatches(seriesList, state.searchQuery, state.searchSeriesFilterId)
+            if (debouncedQuery.trim().isNotEmpty()) {
+                viewModel.searchMatches(seriesList, debouncedQuery, state.searchSeriesFilterId)
             } else {
                 emptyList()
             }
@@ -153,10 +200,14 @@ fun MainScreen(viewModel: MainViewModel) {
         containerColor = palette.bg,
         contentColor = palette.ink,
         contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             if (state.activeTab == AppTab.JELAJAH && seriesList.isNotEmpty()) {
                 ExtendedFloatingActionButton(
-                    onClick = { viewModel.setAddRealmOpen(true) },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.setAddRealmOpen(true)
+                    },
                     containerColor = activeAccent,
                     contentColor = contrastTextFor(activeAccent),
                     shape = CircleShape,
@@ -180,18 +231,27 @@ fun MainScreen(viewModel: MainViewModel) {
             FloatingBottomNavBar(
                 activeTab = state.activeTab,
                 accentColor = activeAccent,
-                onSelectTab = viewModel::selectTab
+                onSelectTab = { tab ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.selectTab(tab)
+                }
             )
         }
     ) { innerPadding ->
-        Box(
+        Crossfade(
+            targetState = state.activeTab,
+            animationSpec = tween(durationMillis = 180),
+            label = "tab_crossfade",
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(palette.bg),
+                .background(palette.bg)
+        ) { currentTab ->
+        Box(
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
-            when (state.activeTab) {
+            when (currentTab) {
                 AppTab.JELAJAH -> {
                     BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
@@ -587,6 +647,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 }
             }
         }
+        }
     }
 
     if (state.isAddRealmOpen && seriesList.isNotEmpty()) {
@@ -614,6 +675,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 realm = realm,
                 realmIndex = detailPair.second,
                 seriesAccent = accent,
+                onCopySuccess = { msg -> viewModel.showMessage(msg) },
                 onDeleteCustom = if (realm.isCustom) {
                     { viewModel.deleteCustomRealm(realm.id) }
                 } else null,
