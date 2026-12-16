@@ -2,6 +2,8 @@ package com.example.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -28,7 +30,7 @@ sealed interface UpdateState {
     data class UpToDate(val currentVersion: String, val latestTag: String) : UpdateState
     data class Available(val currentVersion: String, val release: ReleaseInfo) : UpdateState
     data class Downloading(val progress: Float, val release: ReleaseInfo) : UpdateState
-    data class ReadyToInstall(val apkFile: File, val release: ReleaseInfo) : UpdateState
+    data class ReadyToInstall(val apkFile: File, val release: ReleaseInfo, val notice: String? = null) : UpdateState
     data class Error(val message: String) : UpdateState
 }
 
@@ -117,7 +119,7 @@ class AppUpdater(private val context: Context) {
             } else {
                 UpdateState.UpToDate(currentVersion = currentVersion, latestTag = tagName)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             UpdateState.Error("Tidak bisa terhubung ke GitHub. Periksa koneksi internetmu.")
         } finally {
             connection?.disconnect()
@@ -137,15 +139,7 @@ class AppUpdater(private val context: Context) {
 
         var connection: HttpURLConnection? = null
         try {
-            val url = URL(downloadUrl)
-            connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = true
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", "RanahKultivasi-Android")
-            }
-
+            connection = openFollowingRedirects(downloadUrl)
             val code = connection.responseCode
             if (code !in 200..299) {
                 return@withContext Result.failure(IllegalStateException("Gagal mengunduh APK (HTTP $code)."))
@@ -156,7 +150,7 @@ class AppUpdater(private val context: Context) {
 
             connection.inputStream.use { input ->
                 targetFile.outputStream().use { output ->
-                    val buffer = ByteArray(8 * 1024)
+                    val buffer = ByteArray(16 * 1024)
                     var read: Int
                     while (input.read(buffer).also { read = it } != -1) {
                         output.write(buffer, 0, read)
@@ -166,6 +160,13 @@ class AppUpdater(private val context: Context) {
                     output.flush()
                 }
             }
+
+            val validationError = validateDownloadedApk(targetFile)
+            if (validationError != null) {
+                targetFile.delete()
+                return@withContext Result.failure(IllegalStateException(validationError))
+            }
+
             Result.success(targetFile)
         } catch (e: Exception) {
             if (targetFile.exists()) targetFile.delete()
@@ -175,14 +176,119 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    fun installApk(apkFile: File): Boolean {
+    private fun openFollowingRedirects(initialUrl: String): HttpURLConnection {
+        var currentUrl = initialUrl
+        var redirects = 0
+        while (redirects < 6) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "RanahKultivasi-Android")
+                setRequestProperty("Accept", "application/octet-stream, */*")
+            }
+            val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                code == HttpURLConnection.HTTP_SEE_OTHER ||
+                code == 307 || code == 308
+            ) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank()) {
+                    throw IllegalStateException("Redirect unduhan APK tidak valid.")
+                }
+                currentUrl = URL(URL(currentUrl), location).toString()
+                redirects++
+                continue
+            }
+            return conn
+        }
+        throw IllegalStateException("Terlalu banyak pengalihan saat mengunduh APK.")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun validateDownloadedApk(apkFile: File): String? {
+        if (!apkFile.exists() || apkFile.length() < 100_000L) {
+            return "File APK tidak lengkap atau rusak. Coba unduh ulang."
+        }
+        val pm = context.packageManager
+        val archiveInfo: PackageInfo = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return "File yang diunduh bukan APK Android yang valid."
+
+        if (archiveInfo.packageName != context.packageName) {
+            return "ID aplikasi APK (${archiveInfo.packageName}) berbeda dari aplikasi terpasang (${context.packageName})."
+        }
+
+        val installedInfo = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        if (installedInfo != null) {
+            val installedCode = getVersionCode(installedInfo)
+            val archiveCode = getVersionCode(archiveInfo)
+            if (archiveCode < installedCode) {
+                return "Versi APK lebih rendah (versionCode $archiveCode < $installedCode). Pastikan tag rilis baru dibuat dengan GitHub Actions."
+            }
+
+            if (!signaturesMatch(installedInfo, archiveInfo)) {
+                return "Tanda tangan APK tidak cocok dengan aplikasi terpasang. Hapus aplikasi lama terlebih dahulu lalu pasang APK baru, atau simpan keystore yang sama di GitHub Secrets (ANDROID_KEYSTORE_BASE64)."
+            }
+        }
+        return null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getVersionCode(info: PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signaturesMatch(installed: PackageInfo, archive: PackageInfo): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val installedSigs = installed.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+                val archiveSigs = archive.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+                if (installedSigs.isEmpty() || archiveSigs.isEmpty()) true else installedSigs == archiveSigs
+            } else {
+                val installedSigs = installed.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+                val archiveSigs = archive.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+                if (installedSigs.isEmpty() || archiveSigs.isEmpty()) true else installedSigs == archiveSigs
+            }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /**
+     * Launches the Android package installer for [apkFile].
+     * Returns null if launched successfully, or a user-facing notice string if permission is needed.
+     */
+    fun installApk(apkFile: File): String? {
+        if (!apkFile.exists()) {
+            return "File APK tidak ditemukan. Silakan unduh ulang."
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(settingsIntent)
-            return false
+            return "Aktifkan izin 'Instal aplikasi tidak dikenal' lalu kembali ke sini dan tekan 'Pasang Pembaruan Sekarang'."
         }
 
         val uri = FileProvider.getUriForFile(
@@ -196,7 +302,7 @@ class AppUpdater(private val context: Context) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(installIntent)
-        return true
+        return null
     }
 
     private fun isNewerVersion(current: String, latest: String): Boolean {

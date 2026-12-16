@@ -428,8 +428,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             result.fold(
                 onSuccess = { apkFile ->
-                    _uiState.update { it.copy(updateState = UpdateState.ReadyToInstall(apkFile, release)) }
-                    updater.installApk(apkFile)
+                    val notice = updater.installApk(apkFile)
+                    _uiState.update {
+                        it.copy(
+                            updateState = UpdateState.ReadyToInstall(apkFile, release, notice),
+                            message = notice?.let { msg -> UiMessage(text = msg) } ?: it.message
+                        )
+                    }
                 },
                 onFailure = { err ->
                     _uiState.update {
@@ -445,7 +450,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun triggerInstallApk(file: java.io.File) {
-        updater.installApk(file)
+        val notice = updater.installApk(file)
+        if (notice != null) {
+            _uiState.update { it.copy(message = UiMessage(text = notice)) }
+        }
     }
 
     fun searchMatches(
