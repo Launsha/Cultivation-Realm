@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val githubRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
+
 android {
     namespace = "com.example"
     compileSdk = 36
@@ -11,8 +13,8 @@ android {
         applicationId = "com.aistudio.ranahkultivasi.kvnqtx"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = githubRunNumber ?: 1
+        versionName = githubRunNumber?.let { "1.0.$it" } ?: "1.0"
     }
 
     signingConfigs {
