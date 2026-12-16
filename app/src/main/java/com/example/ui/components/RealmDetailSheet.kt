@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +52,9 @@ fun RealmDetailSheet(
     realm: CultivationRealm,
     realmIndex: Int,
     seriesAccent: Color,
+    isMarkedProgress: Boolean = false,
+    onToggleProgress: () -> Unit = {},
+    onEditCustom: (() -> Unit)? = null,
     onCopySuccess: (String) -> Unit,
     onDeleteCustom: (() -> Unit)?,
     onDismiss: () -> Unit
@@ -147,6 +153,29 @@ fun RealmDetailSheet(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onToggleProgress,
+                border = BorderStroke(
+                    1.5.dp,
+                    if (isMarkedProgress) seriesAccent else palette.garis
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (isMarkedProgress) seriesAccent.copy(alpha = 0.14f) else Color.Transparent,
+                    contentColor = if (isMarkedProgress) seriesAccent else palette.ink
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("detail_progress_button")
+            ) {
+                Icon(
+                    imageVector = if (isMarkedProgress) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp)
+                )
+                Text(if (isMarkedProgress) "Posisi Kultivasimu Saat Ini" else "Tandai Sebagai Posisiku")
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -154,7 +183,7 @@ fun RealmDetailSheet(
                 OutlinedButton(
                     onClick = {
                         val summary = buildString {
-                            append("${realm.nama}")
+                            append(realm.nama)
                             if (realm.han.isNotBlank()) append(" (${realm.han})")
                             append("\n${series.judul} — Ranah ke-${realmIndex + 1}")
                             if (realm.kelompok.isNotBlank()) append("\nWilayah: ${realm.kelompok}")
@@ -178,7 +207,26 @@ fun RealmDetailSheet(
                         contentDescription = null,
                         modifier = Modifier.padding(end = 6.dp)
                     )
-                    Text("Salin Info")
+                    Text("Salin")
+                }
+
+                if (realm.isCustom && onEditCustom != null) {
+                    OutlinedButton(
+                        onClick = onEditCustom,
+                        border = BorderStroke(1.5.dp, palette.garis),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("detail_edit_custom_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                        Text("Edit")
+                    }
                 }
 
                 if (realm.isCustom && onDeleteCustom != null) {

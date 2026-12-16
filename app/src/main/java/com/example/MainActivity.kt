@@ -4,11 +4,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.MainScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.SplashScreen
 import com.example.ui.theme.RanahKultivasiTheme
 
 class MainActivity : ComponentActivity() {
@@ -18,8 +24,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: MainViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            var showSplash by remember { mutableStateOf(true) }
+
             RanahKultivasiTheme(settings = uiState.settings) {
-                MainScreen(viewModel = viewModel)
+                Crossfade(
+                    targetState = showSplash,
+                    animationSpec = tween(durationMillis = 360),
+                    label = "splash_transition"
+                ) { isSplash ->
+                    if (isSplash) {
+                        SplashScreen(onFinished = { showSplash = false })
+                    } else {
+                        MainScreen(viewModel = viewModel)
+                    }
+                }
             }
         }
     }

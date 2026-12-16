@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
@@ -72,7 +75,7 @@ fun evaluateRealmDetails(realm: CultivationRealm, settings: DisplaySettings): Re
     val showAlias = settings.tampilAlias && realm.alias.isNotEmpty()
     val showNote = settings.tampilCiri && realm.catatan.isNotBlank()
     return RealmDetailInfo(
-        hasDetails = showStage || showTraits || showAlias || showNote || realm.isCustom,
+        hasDetails = true,
         showStage = showStage,
         showTraits = showTraits,
         showAlias = showAlias,
@@ -89,8 +92,11 @@ fun RealmCardItem(
     settings: DisplaySettings,
     isExpanded: Boolean,
     isHighlighted: Boolean,
+    isMarkedProgress: Boolean = false,
     maxIndentWidth: Dp,
     onToggleExpand: () -> Unit,
+    onToggleProgress: (() -> Unit)? = null,
+    onEditCustom: (() -> Unit)? = null,
     onDeleteCustom: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -197,6 +203,7 @@ fun RealmCardItem(
                                     accentDot = if (!usesFullFill && settings.gayaKartu == CardStyle.HALUS) mixedColor else null,
                                     hasDetails = details.hasDetails,
                                     isExpanded = isExpanded,
+                                    isMarkedProgress = isMarkedProgress,
                                     isCardGrid = false,
                                     centerText = false,
                                     padV = padV,
@@ -206,8 +213,11 @@ fun RealmCardItem(
                                     realm = realm,
                                     details = details,
                                     isExpanded = isExpanded,
+                                    isMarkedProgress = isMarkedProgress,
                                     ink = cardInk,
                                     padV = padV,
+                                    onToggleProgress = onToggleProgress,
+                                    onEditCustom = onEditCustom,
                                     onDeleteCustom = onDeleteCustom
                                 )
                             }
@@ -232,6 +242,7 @@ fun RealmCardItem(
                                 accentDot = null,
                                 hasDetails = details.hasDetails,
                                 isExpanded = isExpanded,
+                                isMarkedProgress = isMarkedProgress,
                                 isCardGrid = true,
                                 centerText = false,
                                 padV = padV,
@@ -241,8 +252,11 @@ fun RealmCardItem(
                                 realm = realm,
                                 details = details,
                                 isExpanded = isExpanded,
+                                isMarkedProgress = isMarkedProgress,
                                 ink = cardInk,
                                 padV = padV,
+                                onToggleProgress = onToggleProgress,
+                                onEditCustom = onEditCustom,
                                 onDeleteCustom = onDeleteCustom
                             )
                         }
@@ -269,6 +283,7 @@ fun RealmCardItem(
                                 accentDot = null,
                                 hasDetails = details.hasDetails,
                                 isExpanded = isExpanded,
+                                isMarkedProgress = isMarkedProgress,
                                 isCardGrid = false,
                                 centerText = true,
                                 padV = padV,
@@ -278,8 +293,11 @@ fun RealmCardItem(
                                 realm = realm,
                                 details = details,
                                 isExpanded = isExpanded,
+                                isMarkedProgress = isMarkedProgress,
                                 ink = cardInk,
                                 padV = padV,
+                                onToggleProgress = onToggleProgress,
+                                onEditCustom = onEditCustom,
                                 onDeleteCustom = onDeleteCustom
                             )
                         }
@@ -295,6 +313,7 @@ fun RealmCardItem(
                                 accentDot = if (!usesFullFill && settings.tata != LayoutMode.GARIS) mixedColor else null,
                                 hasDetails = details.hasDetails,
                                 isExpanded = isExpanded,
+                                isMarkedProgress = isMarkedProgress,
                                 isCardGrid = false,
                                 centerText = false,
                                 padV = padV,
@@ -304,8 +323,11 @@ fun RealmCardItem(
                                 realm = realm,
                                 details = details,
                                 isExpanded = isExpanded,
+                                isMarkedProgress = isMarkedProgress,
                                 ink = cardInk,
                                 padV = padV,
+                                onToggleProgress = onToggleProgress,
+                                onEditCustom = onEditCustom,
                                 onDeleteCustom = onDeleteCustom
                             )
                         }
@@ -469,6 +491,7 @@ private fun RealmSummaryRow(
     accentDot: Color?,
     hasDetails: Boolean,
     isExpanded: Boolean,
+    isMarkedProgress: Boolean,
     isCardGrid: Boolean,
     centerText: Boolean,
     padV: Dp,
@@ -523,6 +546,14 @@ private fun RealmSummaryRow(
                     if (realm.isCustom) {
                         CustomBadge(ink = ink)
                     }
+                    if (isMarkedProgress) {
+                        Icon(
+                            imageVector = Icons.Filled.Bookmark,
+                            contentDescription = "Posisi kultivasi saat ini",
+                            tint = ink,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
                 if (settings.tampilHan && realm.han.isNotBlank()) {
                     Text(
@@ -547,6 +578,14 @@ private fun RealmSummaryRow(
                 )
                 if (realm.isCustom) {
                     CustomBadge(ink = ink)
+                }
+                if (isMarkedProgress) {
+                    Icon(
+                        imageVector = Icons.Filled.Bookmark,
+                        contentDescription = "Posisi kultivasi saat ini",
+                        tint = ink,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
             if (settings.tampilHan && realm.han.isNotBlank()) {
@@ -591,8 +630,11 @@ private fun RealmDetailsSection(
     realm: CultivationRealm,
     details: RealmDetailInfo,
     isExpanded: Boolean,
+    isMarkedProgress: Boolean,
     ink: Color,
     padV: Dp,
+    onToggleProgress: (() -> Unit)?,
+    onEditCustom: (() -> Unit)?,
     onDeleteCustom: (() -> Unit)?
 ) {
     val labelStage = stringResource(R.string.label_stage)
@@ -647,11 +689,38 @@ private fun RealmDetailsSection(
                     color = ink
                 )
             }
-            if (realm.isCustom && onDeleteCustom != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onToggleProgress != null) {
+                    IconButton(
+                        onClick = onToggleProgress,
+                        modifier = Modifier.testTag("bookmark_realm_${realm.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isMarkedProgress) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (isMarkedProgress) "Hapus penanda posisi" else "Tandai sebagai posisiku",
+                            tint = ink.copy(alpha = 0.9f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                if (realm.isCustom && onEditCustom != null) {
+                    IconButton(
+                        onClick = onEditCustom,
+                        modifier = Modifier.testTag("edit_custom_realm_${realm.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Edit ranah kustom",
+                            tint = ink.copy(alpha = 0.85f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                if (realm.isCustom && onDeleteCustom != null) {
                     IconButton(
                         onClick = onDeleteCustom,
                         modifier = Modifier.testTag("delete_custom_realm_${realm.id}")

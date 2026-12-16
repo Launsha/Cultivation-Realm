@@ -347,11 +347,16 @@ fun MainScreen(viewModel: MainViewModel) {
                             // Series Hero Banner Card
                             if (activeSeries != null) {
                                 item(key = "hero_banner_${activeSeries.id}") {
+                                    val markedId = state.progressBySeries[activeSeries.id]
+                                    val markedIdx = if (markedId != null) {
+                                        activeSeries.ranah.indexOfFirst { it.id == markedId }
+                                    } else -1
                                     SeriesHeroCard(
                                         series = activeSeries,
                                         seriesAccent = activeAccent,
                                         showArtwork = settings.tampilBanner,
-                                        cornerRadiusDp = settings.sudut.radiusDp
+                                        cornerRadiusDp = settings.sudut.radiusDp,
+                                        markedRealmIndex = markedIdx
                                     )
                                 }
                             }
@@ -470,6 +475,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                                         } else {
                                                             entry.realm.id in state.expandedRealms
                                                         }
+                                                        val isMarked = state.progressBySeries[activeSeries.id] == entry.realm.id
                                                         RealmCardItem(
                                                             realm = entry.realm,
                                                             realmIndex = entry.realmIndex,
@@ -478,10 +484,17 @@ fun MainScreen(viewModel: MainViewModel) {
                                                             settings = settings,
                                                             isExpanded = isExpanded,
                                                             isHighlighted = state.highlightedRealmId == entry.realm.id,
+                                                            isMarkedProgress = isMarked,
                                                             maxIndentWidth = maxIndentWidth,
                                                             onToggleExpand = {
                                                                 viewModel.toggleRealmExpanded(entry.realm.id)
                                                             },
+                                                            onToggleProgress = {
+                                                                viewModel.toggleProgressRealm(activeSeries.id, entry.realm.id, entry.realm.nama)
+                                                            },
+                                                            onEditCustom = if (entry.realm.isCustom) {
+                                                                { viewModel.startEditingCustomRealm(entry.realm) }
+                                                            } else null,
                                                             onDeleteCustom = if (entry.realm.isCustom) {
                                                                 { viewModel.deleteCustomRealm(entry.realm.id) }
                                                             } else null
@@ -510,10 +523,17 @@ fun MainScreen(viewModel: MainViewModel) {
                                                                     settings = settings,
                                                                     isExpanded = firstExpanded,
                                                                     isHighlighted = state.highlightedRealmId == entry.firstRealm.id,
+                                                                    isMarkedProgress = state.progressBySeries[activeSeries.id] == entry.firstRealm.id,
                                                                     maxIndentWidth = 0.dp,
                                                                     onToggleExpand = {
                                                                         viewModel.toggleRealmExpanded(entry.firstRealm.id)
                                                                     },
+                                                                    onToggleProgress = {
+                                                                        viewModel.toggleProgressRealm(activeSeries.id, entry.firstRealm.id, entry.firstRealm.nama)
+                                                                    },
+                                                                    onEditCustom = if (entry.firstRealm.isCustom) {
+                                                                        { viewModel.startEditingCustomRealm(entry.firstRealm) }
+                                                                    } else null,
                                                                     onDeleteCustom = if (entry.firstRealm.isCustom) {
                                                                         { viewModel.deleteCustomRealm(entry.firstRealm.id) }
                                                                     } else null
@@ -534,10 +554,17 @@ fun MainScreen(viewModel: MainViewModel) {
                                                                         settings = settings,
                                                                         isExpanded = secondExpanded,
                                                                         isHighlighted = state.highlightedRealmId == entry.secondRealm.id,
+                                                                        isMarkedProgress = state.progressBySeries[activeSeries.id] == entry.secondRealm.id,
                                                                         maxIndentWidth = 0.dp,
                                                                         onToggleExpand = {
                                                                             viewModel.toggleRealmExpanded(entry.secondRealm.id)
                                                                         },
+                                                                        onToggleProgress = {
+                                                                            viewModel.toggleProgressRealm(activeSeries.id, entry.secondRealm.id, entry.secondRealm.nama)
+                                                                        },
+                                                                        onEditCustom = if (entry.secondRealm.isCustom) {
+                                                                            { viewModel.startEditingCustomRealm(entry.secondRealm) }
+                                                                        } else null,
                                                                         onDeleteCustom = if (entry.secondRealm.isCustom) {
                                                                             { viewModel.deleteCustomRealm(entry.secondRealm.id) }
                                                                         } else null
@@ -625,6 +652,10 @@ fun MainScreen(viewModel: MainViewModel) {
                         onMatchClick = { match ->
                             viewModel.openRealmFromSearch(match.seriesIndex, match.realm)
                         },
+                        onRandomRealm = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.openRandomRealm()
+                        },
                         modifier = Modifier.widthIn(max = 680.dp)
                     )
                 }
@@ -655,8 +686,10 @@ fun MainScreen(viewModel: MainViewModel) {
             seriesList = seriesList,
             initialSeriesIndex = activeIndex,
             settings = settings,
+            editingRealm = state.editingRealm,
             onDismiss = { viewModel.setAddRealmOpen(false) },
-            onAdd = viewModel::addCustomRealm
+            onAdd = viewModel::addCustomRealm,
+            onUpdate = viewModel::updateCustomRealm
         )
     }
 
@@ -675,6 +708,13 @@ fun MainScreen(viewModel: MainViewModel) {
                 realm = realm,
                 realmIndex = detailPair.second,
                 seriesAccent = accent,
+                isMarkedProgress = state.progressBySeries[series.id] == realm.id,
+                onToggleProgress = {
+                    viewModel.toggleProgressRealm(series.id, realm.id, realm.nama)
+                },
+                onEditCustom = if (realm.isCustom) {
+                    { viewModel.startEditingCustomRealm(realm) }
+                } else null,
                 onCopySuccess = { msg -> viewModel.showMessage(msg) },
                 onDeleteCustom = if (realm.isCustom) {
                     { viewModel.deleteCustomRealm(realm.id) }
@@ -690,12 +730,19 @@ private fun SeriesHeroCard(
     series: ManhuaSeries,
     seriesAccent: Color,
     showArtwork: Boolean,
-    cornerRadiusDp: Int
+    cornerRadiusDp: Int,
+    markedRealmIndex: Int = -1
 ) {
     val palette = LocalRanahPalette.current
     val shape = RoundedCornerShape(cornerRadiusDp.coerceAtLeast(10).dp)
     val isComplete = series.status == "lengkap"
     val customCount = series.ranah.count { it.isCustom }
+    val hasProgress = markedRealmIndex >= 0 && series.ranah.isNotEmpty()
+    val progressFraction = if (hasProgress) {
+        ((markedRealmIndex + 1).toFloat() / series.ranah.size.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val progressPct = (progressFraction * 100f).toInt()
+    val markedRealmName = if (hasProgress) series.ranah[markedRealmIndex].nama else ""
 
     val bannerRes = when (series.id) {
         "btth" -> R.drawable.img_banner_btth_1797436225125
@@ -717,7 +764,7 @@ private fun SeriesHeroCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(178.dp)
+                    .height(if (hasProgress) 196.dp else 178.dp)
             ) {
                 Image(
                     painter = painterResource(id = bannerRes),
@@ -733,7 +780,7 @@ private fun SeriesHeroCard(
                                 colors = listOf(
                                     Color.Black.copy(alpha = 0.14f),
                                     Color.Black.copy(alpha = 0.45f),
-                                    Color.Black.copy(alpha = 0.84f)
+                                    Color.Black.copy(alpha = 0.86f)
                                 )
                             )
                         )
@@ -776,6 +823,21 @@ private fun SeriesHeroCard(
                                     text = "+$customCount kustom",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White
+                                )
+                            }
+                        }
+                        if (hasProgress) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "$progressPct% • $markedRealmName",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White,
+                                    maxLines = 1
                                 )
                             }
                         }

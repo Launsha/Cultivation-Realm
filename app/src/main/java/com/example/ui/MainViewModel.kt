@@ -9,6 +9,7 @@ import com.example.data.CultivationRepository
 import com.example.data.CustomRealmRecord
 import com.example.data.DisplaySettings
 import com.example.data.ManhuaSeries
+import com.example.data.ProgressStore
 import com.example.data.ReleaseInfo
 import com.example.data.SearchMatch
 import com.example.data.SettingsStore
@@ -47,8 +48,10 @@ data class MainUiState(
     val searchSeriesFilterId: String? = null,
     val settings: DisplaySettings = DisplaySettings(),
     val isAddRealmOpen: Boolean = false,
+    val editingRealm: CultivationRealm? = null,
     val detailSheetRealm: Pair<Int, Int>? = null,
     val expandedRealms: Set<String> = emptySet(),
+    val progressBySeries: Map<String, String> = emptyMap(),
     val highlightedRealmId: String? = null,
     val scrollToRealmId: String? = null,
     val appVersion: String = "1.0",
@@ -60,6 +63,7 @@ data class MainUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = CultivationRepository(application)
     private val settingsStore = SettingsStore(application)
+    private val progressStore = ProgressStore(application)
     private val updater = AppUpdater(application)
 
     private var baseSeries: List<ManhuaSeries> = emptyList()
@@ -70,6 +74,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         MainUiState(
             settings = settingsStore.load(),
+            progressBySeries = progressStore.loadAll(),
             appVersion = updater.getCurrentVersionName(),
             updateRepo = updater.getRepo()
         )
@@ -117,7 +122,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAddRealmOpen(open: Boolean) {
-        _uiState.update { it.copy(isAddRealmOpen = open) }
+        _uiState.update {
+            it.copy(
+                isAddRealmOpen = open,
+                editingRealm = if (!open) null else it.editingRealm
+            )
+        }
+    }
+
+    fun startEditingCustomRealm(realm: CultivationRealm) {
+        _uiState.update {
+            it.copy(
+                detailSheetRealm = null,
+                editingRealm = realm,
+                isAddRealmOpen = true
+            )
+        }
+    }
+
+    fun toggleProgressRealm(seriesId: String, realmId: String, realmName: String) {
+        val current = _uiState.value.progressBySeries[seriesId]
+        val nextId = if (current == realmId) null else realmId
+        progressStore.setProgress(seriesId, nextId)
+        _uiState.update { state ->
+            val updated = state.progressBySeries.toMutableMap()
+            if (nextId == null) updated.remove(seriesId) else updated[seriesId] = nextId
+            state.copy(
+                progressBySeries = updated,
+                message = UiMessage(
+                    text = if (nextId != null) {
+                        "Posisi kultivasi ditandai: $realmName"
+                    } else {
+                        "Penanda posisi dihapus"
+                    }
+                )
+            )
+        }
+    }
+
+    fun openRandomRealm() {
+        val seriesList = (_uiState.value.loadState as? SeriesLoadState.Success)?.series ?: return
+        val allPairs = seriesList.flatMapIndexed { sIdx, s ->
+            s.ranah.map { r -> sIdx to r }
+        }
+        if (allPairs.isEmpty()) return
+        val (sIdx, realm) = allPairs.random()
+        openRealmFromSearch(sIdx, realm)
+        _uiState.update {
+            it.copy(message = UiMessage(text = "Ranah acak: ${realm.nama}"))
+        }
     }
 
     fun openDetailSheet(seriesIndex: Int, realmIndex: Int) {
@@ -211,6 +264,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     activeSeriesIndex = targetSeriesIndex,
                     activeTab = AppTab.JELAJAH,
                     isAddRealmOpen = false,
+                    editingRealm = null,
                     expandedRealms = state.expandedRealms + newRealm.id,
                     highlightedRealmId = newRealm.id,
                     scrollToRealmId = newRealm.id,
@@ -220,6 +274,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             delay(2000)
             _uiState.update { state ->
                 if (state.highlightedRealmId == newRealm.id) state.copy(highlightedRealmId = null) else state
+            }
+        }
+    }
+
+    fun updateCustomRealm(
+        realmId: String,
+        nama: String,
+        han: String,
+        kelompok: String,
+        tahap: String,
+        aliasCsv: String,
+        ciri: String,
+        catatan: String
+    ) {
+        val existing = customRecords.firstOrNull { it.realm.id == realmId } ?: return
+        val cleanName = nama.trim().ifEmpty {
+            han.trim().ifEmpty {
+                kelompok.trim().ifEmpty { "Ranah Tanpa Nama" }
+            }
+        }
+        val aliases = aliasCsv
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        val updatedRealm = existing.realm.copy(
+            nama = cleanName,
+            han = han.trim(),
+            kelompok = kelompok.trim(),
+            tahap = tahap.trim(),
+            alias = aliases,
+            ciri = ciri.trim(),
+            catatan = catatan.trim()
+        )
+        viewModelScope.launch {
+            customRecords = customRecords.map {
+                if (it.realm.id == realmId) it.copy(realm = updatedRealm) else it
+            }
+            repository.saveCustomRecords(customRecords)
+            val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
+            rebuildSearchIndex(merged)
+            _uiState.update { state ->
+                state.copy(
+                    loadState = SeriesLoadState.Success(merged),
+                    isAddRealmOpen = false,
+                    editingRealm = null,
+                    highlightedRealmId = realmId,
+                    message = UiMessage(text = "Ranah \"${updatedRealm.nama}\" diperbarui")
+                )
+            }
+            delay(1800)
+            _uiState.update { state ->
+                if (state.highlightedRealmId == realmId) state.copy(highlightedRealmId = null) else state
             }
         }
     }

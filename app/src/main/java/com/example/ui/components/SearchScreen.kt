@@ -21,11 +21,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +58,7 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit,
     onFilterChange: (String?) -> Unit,
     onMatchClick: (SearchMatch) -> Unit,
+    onRandomRealm: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalRanahPalette.current
@@ -199,6 +203,53 @@ fun SearchScreen(
         }
 
         if (query.trim().isEmpty()) {
+            val totalRealms = seriesList.sumOf { it.ranah.size }
+            val customCount = seriesList.sumOf { s -> s.ranah.count { it.isCustom } }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = shape,
+                    color = palette.surf,
+                    border = BorderStroke(1.dp, palette.garis),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "${seriesList.size} Judul",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.ink
+                        )
+                        Text(
+                            text = "Manhua tersedia",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.redup
+                        )
+                    }
+                }
+                Surface(
+                    shape = shape,
+                    color = palette.surf,
+                    border = BorderStroke(1.dp, palette.garis),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "$totalRealms Ranah",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.ink
+                        )
+                        Text(
+                            text = if (customCount > 0) "Termasuk $customCount kustom" else "Semua data asli",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.redup
+                        )
+                    }
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = palette.surfElevated,
@@ -208,7 +259,7 @@ fun SearchScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 28.dp),
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -216,7 +267,7 @@ fun SearchScreen(
                         imageVector = Icons.Outlined.Search,
                         contentDescription = null,
                         tint = palette.redup,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                     Text(
                         text = "Mulai mengetik untuk mencari",
@@ -228,6 +279,25 @@ fun SearchScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.redup
                     )
+                    if (totalRealms > 0) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedButton(
+                            onClick = onRandomRealm,
+                            shape = shape,
+                            border = BorderStroke(1.5.dp, palette.aksen),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.aksen),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("random_realm_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Casino,
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
+                            Text("Jelajahi Ranah Acak")
+                        }
+                    }
                 }
             }
         } else {

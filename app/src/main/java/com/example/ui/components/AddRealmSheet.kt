@@ -51,6 +51,7 @@ fun AddRealmSheet(
     seriesList: List<ManhuaSeries>,
     initialSeriesIndex: Int,
     settings: DisplaySettings,
+    editingRealm: com.example.data.CultivationRealm? = null,
     onDismiss: () -> Unit,
     onAdd: (
         seriesId: String,
@@ -62,8 +63,19 @@ fun AddRealmSheet(
         aliasCsv: String,
         ciri: String,
         catatan: String
-    ) -> Unit
+    ) -> Unit,
+    onUpdate: (
+        realmId: String,
+        nama: String,
+        han: String,
+        kelompok: String,
+        tahap: String,
+        aliasCsv: String,
+        ciri: String,
+        catatan: String
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> }
 ) {
+    val isEditing = editingRealm != null
     val palette = LocalRanahPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val shape = RoundedCornerShape(settings.sudut.radiusDp.dp)
@@ -75,13 +87,13 @@ fun AddRealmSheet(
     var positionMode by remember { mutableIntStateOf(0) }
     var afterRealmIndex by remember { mutableIntStateOf(0) }
 
-    var nama by remember { mutableStateOf("") }
-    var han by remember { mutableStateOf("") }
-    var kelompok by remember { mutableStateOf("") }
-    var tahap by remember { mutableStateOf("") }
-    var aliasCsv by remember { mutableStateOf("") }
-    var ciri by remember { mutableStateOf("") }
-    var catatan by remember { mutableStateOf("") }
+    var nama by remember(editingRealm?.id) { mutableStateOf(editingRealm?.nama.orEmpty()) }
+    var han by remember(editingRealm?.id) { mutableStateOf(editingRealm?.han.orEmpty()) }
+    var kelompok by remember(editingRealm?.id) { mutableStateOf(editingRealm?.kelompok.orEmpty()) }
+    var tahap by remember(editingRealm?.id) { mutableStateOf(editingRealm?.tahap.orEmpty()) }
+    var aliasCsv by remember(editingRealm?.id) { mutableStateOf(editingRealm?.alias?.joinToString(", ").orEmpty()) }
+    var ciri by remember(editingRealm?.id) { mutableStateOf(editingRealm?.ciri.orEmpty()) }
+    var catatan by remember(editingRealm?.id) { mutableStateOf(editingRealm?.catatan.orEmpty()) }
 
     val existingGroups = remember(selectedSeries) {
         selectedSeries?.ranah?.map { it.kelompok }?.filter { it.isNotBlank() }?.distinct().orEmpty()
@@ -122,7 +134,7 @@ fun AddRealmSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Tambah Ranah Baru",
+                        text = if (isEditing) "Edit Ranah Kustom" else "Tambah Ranah Baru",
                         style = MaterialTheme.typography.titleLarge,
                         color = palette.ink
                     )
@@ -372,22 +384,35 @@ fun AddRealmSheet(
             Button(
                 onClick = {
                     val series = selectedSeries ?: return@Button
-                    val insertIdx = when (positionMode) {
-                        0 -> -1
-                        1 -> 0
-                        else -> (afterRealmIndex + 1).coerceIn(0, series.ranah.size)
+                    if (isEditing && editingRealm != null) {
+                        onUpdate(
+                            editingRealm.id,
+                            nama,
+                            han,
+                            kelompok,
+                            tahap,
+                            aliasCsv,
+                            ciri,
+                            catatan
+                        )
+                    } else {
+                        val insertIdx = when (positionMode) {
+                            0 -> -1
+                            1 -> 0
+                            else -> (afterRealmIndex + 1).coerceIn(0, series.ranah.size)
+                        }
+                        onAdd(
+                            series.id,
+                            insertIdx,
+                            nama,
+                            han,
+                            kelompok,
+                            tahap,
+                            aliasCsv,
+                            ciri,
+                            catatan
+                        )
                     }
-                    onAdd(
-                        series.id,
-                        insertIdx,
-                        nama,
-                        han,
-                        kelompok,
-                        tahap,
-                        aliasCsv,
-                        ciri,
-                        catatan
-                    )
                 },
                 enabled = canSubmit,
                 shape = shape,
@@ -401,7 +426,7 @@ fun AddRealmSheet(
                     .testTag("add_realm_save_button")
             ) {
                 Text(
-                    text = "Simpan Ranah Baru",
+                    text = if (isEditing) "Simpan Perubahan" else "Simpan Ranah Baru",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
