@@ -487,7 +487,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             updateCacheBytes = updater.getUpdateCacheSizeBytes(),
                             updateState = UpdateState.Error(
-                                err.message ?: "Gagal mengunduh file pembaruan."
+                                message = err.message ?: "Gagal mengunduh file pembaruan.",
+                                releaseUrl = release.htmlUrl
                             )
                         )
                     }

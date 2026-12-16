@@ -38,9 +38,14 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "Restoring keystore from ANDROID_KEYSTORE_BASE64 secret..."
-            echo "$KEYSTORE_BASE64" | base64 -d > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            echo "Generating fallback debug keystore (add ANDROID_KEYSTORE_BASE64 secret for seamless in-app updates)..."
+            echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
+          elif [ -f debug.keystore ]; then
+            echo "Using existing debug.keystore from repository..."
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Restoring debug.keystore from debug.keystore.base64..."
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+          else
+            echo "::warning::No persistent keystore found! Generating a temporary keystore. In-app updates will fail with signature mismatch unless you add ANDROID_KEYSTORE_BASE64 to GitHub Secrets."
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \

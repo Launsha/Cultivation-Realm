@@ -31,7 +31,7 @@ sealed interface UpdateState {
     data class Available(val currentVersion: String, val release: ReleaseInfo) : UpdateState
     data class Downloading(val progress: Float, val release: ReleaseInfo) : UpdateState
     data class ReadyToInstall(val apkFile: File, val release: ReleaseInfo, val notice: String? = null) : UpdateState
-    data class Error(val message: String) : UpdateState
+    data class Error(val message: String, val releaseUrl: String? = null) : UpdateState
 }
 
 class AppUpdater(private val context: Context) {

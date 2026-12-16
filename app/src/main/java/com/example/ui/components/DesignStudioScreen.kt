@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -113,6 +114,7 @@ fun DesignStudioScreen(
 ) {
     val palette = LocalRanahPalette.current
     val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
     val cornerShape = RoundedCornerShape(settings.sudut.radiusDp.dp)
     var showAdvanced by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -840,6 +842,23 @@ fun DesignStudioScreen(
                         color = palette.redup
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                    if (!updateState.releaseUrl.isNullOrBlank()) {
+                        Button(
+                            onClick = { uriHandler.openUri(updateState.releaseUrl) },
+                            shape = cornerShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.aksen,
+                                contentColor = contrastTextFor(palette.aksen)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("open_release_page_button")
+                        ) {
+                            Text("Buka Halaman Rilis")
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
                     OutlinedButton(
                         onClick = onCheckUpdate,
                         shape = cornerShape,
