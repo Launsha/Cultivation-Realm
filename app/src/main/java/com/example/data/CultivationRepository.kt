@@ -66,6 +66,10 @@ class CultivationRepository(private val context: Context) {
     }
 
     suspend fun saveCustomRecords(records: List<CustomRealmRecord>) = withContext(Dispatchers.IO) {
+        customFile.writeText(encodeRecordsToJson(records, pretty = false))
+    }
+
+    fun encodeRecordsToJson(records: List<CustomRealmRecord>, pretty: Boolean = true): String {
         val arr = JSONArray()
         records.forEach { rec ->
             val aliasArr = JSONArray()
@@ -87,7 +91,60 @@ class CultivationRepository(private val context: Context) {
             }
             arr.put(obj)
         }
-        customFile.writeText(arr.toString())
+        return if (pretty) arr.toString(2) else arr.toString()
+    }
+
+    fun parseRecordsFromJson(rawJson: String): Result<List<CustomRealmRecord>> {
+        return try {
+            val trimmed = rawJson.trim()
+            if (trimmed.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Teks JSON masih kosong."))
+            }
+            val arr = JSONArray(trimmed)
+            val parsed = mutableListOf<CustomRealmRecord>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val seriesId = obj.optString("seriesId", "").trim()
+                if (seriesId.isEmpty()) continue
+                val realmObj = obj.getJSONObject("realm")
+                val aliasList = mutableListOf<String>()
+                val aliasArr = realmObj.optJSONArray("alias")
+                if (aliasArr != null) {
+                    for (j in 0 until aliasArr.length()) {
+                        val a = aliasArr.optString(j, "").trim()
+                        if (a.isNotEmpty()) aliasList.add(a)
+                    }
+                }
+                val rawName = realmObj.optString("nama", "").trim()
+                val rawHan = realmObj.optString("han", "").trim()
+                val rawGroup = realmObj.optString("kelompok", "").trim()
+                val safeName = rawName.ifEmpty { rawHan.ifEmpty { rawGroup.ifEmpty { "Ranah Tanpa Nama" } } }
+                parsed.add(
+                    CustomRealmRecord(
+                        seriesId = seriesId,
+                        insertIndex = obj.optInt("insertIndex", -1),
+                        realm = CultivationRealm(
+                            id = realmObj.optString("id", "").ifBlank { "custom_${UUID.randomUUID()}" },
+                            nama = safeName,
+                            han = rawHan,
+                            kelompok = rawGroup,
+                            tahap = realmObj.optString("tahap", "").trim(),
+                            alias = aliasList,
+                            ciri = realmObj.optString("ciri", "").trim(),
+                            catatan = realmObj.optString("catatan", "").trim(),
+                            isCustom = true
+                        )
+                    )
+                )
+            }
+            if (parsed.isEmpty()) {
+                Result.failure(IllegalArgumentException("Tidak ada data ranah kustom yang valid di JSON."))
+            } else {
+                Result.success(parsed)
+            }
+        } catch (_: Exception) {
+            Result.failure(IllegalArgumentException("Format JSON tidak valid. Pastikan hasil ekspor lengkap."))
+        }
     }
 
     fun mergeSeriesWithCustom(

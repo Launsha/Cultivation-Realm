@@ -20,10 +20,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkRemove
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,10 +58,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -66,12 +77,14 @@ import com.example.data.FontChoice
 import com.example.data.LayoutMode
 import com.example.data.PaletteId
 import com.example.data.ReleaseInfo
+import com.example.data.StartupTab
 import com.example.data.ThemeMode
 import com.example.data.UpdateState
 import com.example.ui.theme.LocalRanahPalette
 import com.example.ui.theme.RanahPalettes
 import com.example.ui.theme.contrastTextFor
 import java.io.File
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -82,24 +95,46 @@ fun DesignStudioScreen(
     appVersion: String,
     updateRepo: String,
     updateState: UpdateState,
+    customRealmCount: Int = 0,
+    progressCount: Int = 0,
+    updateCacheBytes: Long = 0L,
     onUpdate: ((DisplaySettings) -> DisplaySettings) -> Unit,
     onReset: () -> Unit,
     onRepoChange: (String) -> Unit,
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: (ReleaseInfo) -> Unit,
     onInstallUpdate: (File) -> Unit,
+    onExportCustomJson: () -> String = { "[]" },
+    onImportCustomJson: (String) -> Unit = {},
+    onClearUpdateCache: () -> Unit = {},
+    onResetProgress: () -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalRanahPalette.current
+    val clipboard = LocalClipboardManager.current
     val cornerShape = RoundedCornerShape(settings.sudut.radiusDp.dp)
+    var showAdvanced by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
 
-    val sampleRealm = CultivationRealm(
-        id = "preview",
-        nama = "Dou Zong",
-        han = "斗宗",
-        tahap = "Bintang 1–9",
-        ciri = "Mampu terbang tanpa sayap Dou Qi."
-    )
+    val cacheLabel = remember(updateCacheBytes) {
+        when {
+            updateCacheBytes < 1024L -> "$updateCacheBytes B"
+            updateCacheBytes < 1024L * 1024L -> "${updateCacheBytes / 1024L} KB"
+            else -> String.format(Locale.US, "%.1f MB", updateCacheBytes / (1024.0 * 1024.0))
+        }
+    }
+
+    val sampleRealm = remember {
+        CultivationRealm(
+            id = "preview",
+            nama = "Dou Zong",
+            han = "斗宗",
+            tahap = "Bintang 1–9",
+            ciri = "Mampu terbang tanpa sayap Dou Qi."
+        )
+    }
 
     Column(
         modifier = modifier
@@ -325,6 +360,28 @@ fun DesignStudioScreen(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+            StudioLabel("Jarak antar baris: ${String.format(Locale.US, "%.1f×", settings.jarakBaris / 100f)}")
+            Slider(
+                value = settings.jarakBaris.toFloat(),
+                onValueChange = { value ->
+                    val snapped = ((value / 10f).roundToInt() * 10).coerceIn(120, 180)
+                    if (snapped != settings.jarakBaris) {
+                        onUpdate { it.copy(jarakBaris = snapped) }
+                    }
+                },
+                valueRange = 120f..180f,
+                steps = 5,
+                colors = SliderDefaults.colors(
+                    thumbColor = palette.aksen,
+                    activeTrackColor = palette.aksen,
+                    inactiveTrackColor = palette.garis
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("line_height_slider")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
             StudioLabel(stringResource(R.string.settings_font_family))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -340,6 +397,14 @@ fun DesignStudioScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Mode kontras tinggi",
+                checked = settings.kontrasTinggi,
+                onCheckedChange = { v -> onUpdate { it.copy(kontrasTinggi = v) } },
+                testTag = "toggle_kontras_tinggi"
+            )
         }
 
         // Content visibility toggles
@@ -349,6 +414,13 @@ fun DesignStudioScreen(
                 checked = settings.tampilBanner,
                 onCheckedChange = { v -> onUpdate { it.copy(tampilBanner = v) } },
                 testTag = "toggle_banner"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Persentase progres di banner",
+                checked = settings.tampilProgres,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilProgres = v) } },
+                testTag = "toggle_progres"
             )
             HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
             SettingToggleRow(
@@ -399,6 +471,190 @@ fun DesignStudioScreen(
                 onCheckedChange = { v -> onUpdate { it.copy(bukaSemua = v) } },
                 testTag = "toggle_buka_semua"
             )
+        }
+
+        // UX & Performance section
+        StudioCardSection(title = "Pengalaman & Performa") {
+            SettingToggleRow(
+                label = "Animasi transisi halus",
+                checked = settings.animasiAktif,
+                onCheckedChange = { v -> onUpdate { it.copy(animasiAktif = v) } },
+                testTag = "toggle_animasi"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Umpan balik getar (haptik)",
+                checked = settings.haptikAktif,
+                onCheckedChange = { v -> onUpdate { it.copy(haptikAktif = v) } },
+                testTag = "toggle_haptik"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Tampilkan splash screen saat dibuka",
+                checked = settings.tampilSplash,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilSplash = v) } },
+                testTag = "toggle_splash"
+            )
+        }
+
+        // Collapsible Advanced Settings section
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = palette.surf,
+            border = BorderStroke(1.dp, palette.garis),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Surface(
+                    onClick = { showAdvanced = !showAdvanced },
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("toggle_advanced_settings")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pengaturan Lanjutan",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.ink
+                            )
+                            Text(
+                                text = "Startup, cadangkan JSON, cache, dan pemeliharaan",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.redup
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showAdvanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (showAdvanced) "Tutup pengaturan lanjutan" else "Buka pengaturan lanjutan",
+                            tint = palette.redup
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = showAdvanced) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+                        StudioLabel("Tab awal saat aplikasi dibuka")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StartupTab.entries.forEach { st ->
+                                SegmentChip(
+                                    label = st.label,
+                                    selected = settings.tabAwal == st,
+                                    cornerRadiusDp = settings.sudut.radiusDp,
+                                    onClick = { onUpdate { it.copy(tabAwal = st) } },
+                                    testTag = "startup_tab_${st.key}"
+                                )
+                            }
+                        }
+
+                        SettingToggleRow(
+                            label = "Ingat judul komik terakhir",
+                            checked = settings.ingatJudulTerakhir,
+                            onCheckedChange = { v -> onUpdate { it.copy(ingatJudulTerakhir = v) } },
+                            testTag = "toggle_remember_series"
+                        )
+                        HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+                        SettingToggleRow(
+                            label = "Cek pembaruan otomatis saat dibuka",
+                            checked = settings.autoCekUpdate,
+                            onCheckedChange = { v -> onUpdate { it.copy(autoCekUpdate = v) } },
+                            testTag = "toggle_auto_update"
+                        )
+
+                        HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+                        StudioLabel("Data Ranah Kustom ($customRealmCount ranah)")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val json = onExportCustomJson()
+                                    clipboard.setText(AnnotatedString(json))
+                                    onShowMessage(
+                                        if (customRealmCount == 0) {
+                                            "Belum ada ranah kustom untuk diekspor."
+                                        } else {
+                                            "JSON ranah kustom disalin ke papan klip."
+                                        }
+                                    )
+                                },
+                                shape = cornerShape,
+                                border = BorderStroke(1.dp, palette.garis),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("export_custom_json_button")
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.ink)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Ekspor", color = palette.ink, style = MaterialTheme.typography.labelLarge)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    importText = ""
+                                    showImportDialog = true
+                                },
+                                shape = cornerShape,
+                                border = BorderStroke(1.dp, palette.garis),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("import_custom_json_button")
+                            ) {
+                                Icon(Icons.Outlined.Upload, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.ink)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Impor", color = palette.ink, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+
+                        HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+                        StudioLabel("Pemeliharaan")
+                        OutlinedButton(
+                            onClick = onClearUpdateCache,
+                            shape = cornerShape,
+                            border = BorderStroke(1.dp, palette.garis),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("clear_cache_button")
+                        ) {
+                            Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Bersihkan Cache APK ($cacheLabel)", color = palette.ink, style = MaterialTheme.typography.labelLarge)
+                        }
+                        OutlinedButton(
+                            onClick = onResetProgress,
+                            shape = cornerShape,
+                            border = BorderStroke(1.dp, palette.garis),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("reset_progress_button")
+                        ) {
+                            Icon(Icons.Outlined.BookmarkRemove, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Reset Penanda Posisi ($progressCount judul)", color = palette.ink, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
         }
 
         // In-App Update section
@@ -620,6 +876,64 @@ fun DesignStudioScreen(
             style = MaterialTheme.typography.bodySmall,
             color = palette.redup,
             modifier = Modifier.padding(horizontal = 4.dp)
+        )
+    }
+
+    if (showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            containerColor = palette.surf,
+            titleContentColor = palette.ink,
+            textContentColor = palette.redup,
+            title = { Text("Impor Ranah Kustom (JSON)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Tempel teks JSON hasil fitur Ekspor untuk memulihkan ranah kustommu.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.redup
+                    )
+                    OutlinedTextField(
+                        value = importText,
+                        onValueChange = { importText = it },
+                        label = { Text("Teks JSON") },
+                        minLines = 4,
+                        maxLines = 8,
+                        shape = cornerShape,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = palette.ink,
+                            unfocusedTextColor = palette.ink,
+                            focusedBorderColor = palette.aksen,
+                            unfocusedBorderColor = palette.garis,
+                            focusedLabelColor = palette.aksen,
+                            unfocusedLabelColor = palette.redup,
+                            cursorColor = palette.aksen
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("import_json_textfield")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onImportCustomJson(importText)
+                        showImportDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.aksen,
+                        contentColor = contrastTextFor(palette.aksen)
+                    )
+                ) {
+                    Text("Impor")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) {
+                    Text("Batal", color = palette.redup)
+                }
+            }
         )
     }
 }

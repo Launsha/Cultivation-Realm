@@ -144,7 +144,11 @@ fun MainScreen(viewModel: MainViewModel) {
     // Scroll back to top smoothly when switching series tab (unless jumping from search)
     LaunchedEffect(activeIndex) {
         if (state.scrollToRealmId == null && listState.firstVisibleItemIndex > 0) {
-            listState.animateScrollToItem(0)
+            if (settings.animasiAktif) {
+                listState.animateScrollToItem(0)
+            } else {
+                listState.scrollToItem(0)
+            }
         }
     }
 
@@ -191,7 +195,12 @@ fun MainScreen(viewModel: MainViewModel) {
             }
         }
         if (entryIdx >= 0) {
-            listState.animateScrollToItem(index = (entryIdx + 4).coerceAtLeast(0))
+            val targetIdx = (entryIdx + 4).coerceAtLeast(0)
+            if (settings.animasiAktif) {
+                listState.animateScrollToItem(index = targetIdx)
+            } else {
+                listState.scrollToItem(index = targetIdx)
+            }
         }
         viewModel.consumeScrollRequest()
     }
@@ -205,7 +214,9 @@ fun MainScreen(viewModel: MainViewModel) {
             if (state.activeTab == AppTab.JELAJAH && seriesList.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (settings.haptikAktif) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                         viewModel.setAddRealmOpen(true)
                     },
                     containerColor = activeAccent,
@@ -232,7 +243,9 @@ fun MainScreen(viewModel: MainViewModel) {
                 activeTab = state.activeTab,
                 accentColor = activeAccent,
                 onSelectTab = { tab ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (settings.haptikAktif) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     viewModel.selectTab(tab)
                 }
             )
@@ -240,7 +253,7 @@ fun MainScreen(viewModel: MainViewModel) {
     ) { innerPadding ->
         Crossfade(
             targetState = state.activeTab,
-            animationSpec = tween(durationMillis = 180),
+            animationSpec = tween(durationMillis = if (settings.animasiAktif) 180 else 0),
             label = "tab_crossfade",
             modifier = Modifier
                 .fillMaxSize()
@@ -275,7 +288,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             )
                         ) {
                             // Compact app title
-                            item(key = "app_header") {
+                            item(key = "app_header", contentType = "header") {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -301,7 +314,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             // Series tabs
                             if (seriesList.isNotEmpty()) {
-                                item(key = "series_tabs") {
+                                item(key = "series_tabs", contentType = "tabs") {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -346,11 +359,13 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             // Series Hero Banner Card
                             if (activeSeries != null) {
-                                item(key = "hero_banner_${activeSeries.id}") {
-                                    val markedId = state.progressBySeries[activeSeries.id]
-                                    val markedIdx = if (markedId != null) {
-                                        activeSeries.ranah.indexOfFirst { it.id == markedId }
-                                    } else -1
+                                item(key = "hero_banner_${activeSeries.id}", contentType = "hero") {
+                                    val markedId = if (settings.tampilProgres) state.progressBySeries[activeSeries.id] else null
+                                    val markedIdx = remember(activeSeries, markedId) {
+                                        if (markedId != null) {
+                                            activeSeries.ranah.indexOfFirst { it.id == markedId }
+                                        } else -1
+                                    }
                                     SeriesHeroCard(
                                         series = activeSeries,
                                         seriesAccent = activeAccent,
@@ -362,7 +377,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
 
                             // Layout switcher + Sort control
-                            item(key = "toolbar") {
+                            item(key = "toolbar", contentType = "toolbar") {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -436,13 +451,13 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             when (state.loadState) {
                                 is SeriesLoadState.Loading -> {
-                                    item(key = "loading") {
+                                    item(key = "loading", contentType = "message") {
                                         MessageCard(stringResource(R.string.loading_data), settings.sudut.radiusDp)
                                     }
                                 }
 
                                 is SeriesLoadState.Error -> {
-                                    item(key = "error") {
+                                    item(key = "error", contentType = "message") {
                                         MessageCard(stringResource(R.string.error_load_data), settings.sudut.radiusDp)
                                     }
                                 }
@@ -452,7 +467,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                         displayEntries.forEachIndexed { entryIdx, entry ->
                                             when (entry) {
                                                 is DisplayListEntry.GroupHeader -> {
-                                                    item(key = "group_${activeSeries.id}_$entryIdx") {
+                                                    item(key = "group_${activeSeries.id}_$entryIdx", contentType = "group") {
                                                         Text(
                                                             text = entry.title,
                                                             style = MaterialTheme.typography.titleMedium,
@@ -469,7 +484,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                                 }
 
                                                 is DisplayListEntry.RealmRow -> {
-                                                    item(key = "realm_${entry.realm.id}") {
+                                                    item(key = "realm_${entry.realm.id}", contentType = "realm") {
                                                         val isExpanded = if (settings.bukaSemua) {
                                                             entry.realm.id !in state.expandedRealms
                                                         } else {
@@ -503,7 +518,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                                 }
 
                                                 is DisplayListEntry.CardPair -> {
-                                                    item(key = "pair_${entry.firstRealm.id}") {
+                                                    item(key = "pair_${entry.firstRealm.id}", contentType = "pair") {
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -578,7 +593,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                                 }
 
                                                 is DisplayListEntry.CapsuleBlock -> {
-                                                    item(key = "capsule_${activeSeries.id}_$entryIdx") {
+                                                    item(key = "capsule_${activeSeries.id}_$entryIdx", contentType = "capsule") {
                                                         FlowRow(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -604,7 +619,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                         }
 
                                         if (activeSeries.sumber.isNotEmpty()) {
-                                            item(key = "sources_${activeSeries.id}") {
+                                            item(key = "sources_${activeSeries.id}", contentType = "footer") {
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -629,7 +644,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                                 }
                                             }
                                         } else {
-                                            item(key = "bottom_spacer") {
+                                            item(key = "bottom_spacer", contentType = "spacer") {
                                                 Spacer(modifier = Modifier.height(96.dp))
                                             }
                                         }
@@ -653,7 +668,9 @@ fun MainScreen(viewModel: MainViewModel) {
                             viewModel.openRealmFromSearch(match.seriesIndex, match.realm)
                         },
                         onRandomRealm = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (settings.haptikAktif) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                             viewModel.openRandomRealm()
                         },
                         modifier = Modifier.widthIn(max = 680.dp)
@@ -667,12 +684,20 @@ fun MainScreen(viewModel: MainViewModel) {
                         appVersion = state.appVersion,
                         updateRepo = state.updateRepo,
                         updateState = state.updateState,
+                        customRealmCount = state.customRealmCount,
+                        progressCount = state.progressBySeries.size,
+                        updateCacheBytes = state.updateCacheBytes,
                         onUpdate = viewModel::updateSettings,
                         onReset = viewModel::resetSettings,
                         onRepoChange = viewModel::updateGithubRepo,
                         onCheckUpdate = viewModel::checkForAppUpdate,
                         onDownloadUpdate = viewModel::downloadAndInstallUpdate,
                         onInstallUpdate = viewModel::triggerInstallApk,
+                        onExportCustomJson = viewModel::exportCustomRealmsJson,
+                        onImportCustomJson = viewModel::importCustomRealmsJson,
+                        onClearUpdateCache = viewModel::clearUpdateCache,
+                        onResetProgress = viewModel::resetAllProgress,
+                        onShowMessage = viewModel::showMessage,
                         modifier = Modifier.widthIn(max = 680.dp)
                     )
                 }
@@ -736,7 +761,7 @@ private fun SeriesHeroCard(
     val palette = LocalRanahPalette.current
     val shape = RoundedCornerShape(cornerRadiusDp.coerceAtLeast(10).dp)
     val isComplete = series.status == "lengkap"
-    val customCount = series.ranah.count { it.isCustom }
+    val customCount = remember(series.ranah) { series.ranah.count { it.isCustom } }
     val hasProgress = markedRealmIndex >= 0 && series.ranah.isNotEmpty()
     val progressFraction = if (hasProgress) {
         ((markedRealmIndex + 1).toFloat() / series.ranah.size.toFloat()).coerceIn(0f, 1f)

@@ -24,12 +24,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: MainViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            var showSplash by remember { mutableStateOf(true) }
+            var showSplash by remember { mutableStateOf(uiState.settings.tampilSplash) }
 
             RanahKultivasiTheme(settings = uiState.settings) {
                 Crossfade(
                     targetState = showSplash,
-                    animationSpec = tween(durationMillis = 360),
+                    animationSpec = tween(durationMillis = if (uiState.settings.animasiAktif) 360 else 0),
                     label = "splash_transition"
                 ) { isSplash ->
                     if (isSplash) {

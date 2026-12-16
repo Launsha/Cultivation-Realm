@@ -27,4 +27,8 @@ class ProgressStore(context: Context) {
         }
         editor.apply()
     }
+
+    fun clearAll() {
+        prefs.edit().clear().apply()
+    }
 }

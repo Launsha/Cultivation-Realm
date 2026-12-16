@@ -13,19 +13,30 @@ import com.example.data.ProgressStore
 import com.example.data.ReleaseInfo
 import com.example.data.SearchMatch
 import com.example.data.SettingsStore
+import com.example.data.StartupTab
 import com.example.data.UpdateState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 enum class AppTab(val label: String) {
     JELAJAH("Jelajah"),
     CARI("Cari"),
-    STUDIO("Gaya")
+    STUDIO("Gaya");
+
+    companion object {
+        fun fromStartup(tab: StartupTab): AppTab = when (tab) {
+            StartupTab.JELAJAH -> JELAJAH
+            StartupTab.CARI -> CARI
+            StartupTab.STUDIO -> STUDIO
+        }
+    }
 }
 
 sealed interface SeriesLoadState {
@@ -52,6 +63,8 @@ data class MainUiState(
     val detailSheetRealm: Pair<Int, Int>? = null,
     val expandedRealms: Set<String> = emptySet(),
     val progressBySeries: Map<String, String> = emptyMap(),
+    val customRealmCount: Int = 0,
+    val updateCacheBytes: Long = 0L,
     val highlightedRealmId: String? = null,
     val scrollToRealmId: String? = null,
     val appVersion: String = "1.0",
@@ -69,12 +82,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var baseSeries: List<ManhuaSeries> = emptyList()
     private var customRecords: List<CustomRealmRecord> = emptyList()
     private var lastDeletedRecord: CustomRealmRecord? = null
+    @Volatile
     private var searchIndex: Map<String, String> = emptyMap()
+
+    private val initialSettings = settingsStore.load()
 
     private val _uiState = MutableStateFlow(
         MainUiState(
-            settings = settingsStore.load(),
+            activeTab = AppTab.fromStartup(initialSettings.tabAwal),
+            settings = initialSettings,
             progressBySeries = progressStore.loadAll(),
+            updateCacheBytes = updater.getUpdateCacheSizeBytes(),
             appVersion = updater.getCurrentVersionName(),
             updateRepo = updater.getRepo()
         )
@@ -83,6 +101,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         loadSeries()
+        if (initialSettings.autoCekUpdate) {
+            checkForAppUpdate()
+        }
     }
 
     private fun loadSeries() {
@@ -91,9 +112,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 baseSeries = repository.loadBaseSeries()
                 customRecords = repository.loadCustomRecords()
-                val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
+                val merged = withContext(Dispatchers.Default) {
+                    repository.mergeSeriesWithCustom(baseSeries, customRecords)
+                }
                 rebuildSearchIndex(merged)
-                _uiState.update { it.copy(loadState = SeriesLoadState.Success(merged)) }
+                val restoredIdx = if (initialSettings.ingatJudulTerakhir && initialSettings.judulTerakhirId.isNotBlank()) {
+                    merged.indexOfFirst { it.id == initialSettings.judulTerakhirId }.coerceAtLeast(0)
+                } else {
+                    0
+                }
+                _uiState.update {
+                    it.copy(
+                        loadState = SeriesLoadState.Success(merged),
+                        activeSeriesIndex = restoredIdx,
+                        customRealmCount = customRecords.size
+                    )
+                }
             } catch (_: Exception) {
                 _uiState.update { it.copy(loadState = SeriesLoadState.Error) }
             }
@@ -105,9 +139,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectSeries(index: Int) {
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            val seriesList = (state.loadState as? SeriesLoadState.Success)?.series.orEmpty()
+            val selectedId = seriesList.getOrNull(index)?.id.orEmpty()
+            val updatedSettings = if (state.settings.ingatJudulTerakhir && selectedId.isNotEmpty() && selectedId != state.settings.judulTerakhirId) {
+                state.settings.copy(judulTerakhirId = selectedId).also { settingsStore.save(it) }
+            } else {
+                state.settings
+            }
+            state.copy(
                 activeSeriesIndex = index,
+                settings = updatedSettings,
                 scrollToRealmId = null
             )
         }
@@ -261,6 +303,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { state ->
                 state.copy(
                     loadState = SeriesLoadState.Success(merged),
+                    customRealmCount = customRecords.size,
                     activeSeriesIndex = targetSeriesIndex,
                     activeTab = AppTab.JELAJAH,
                     isAddRealmOpen = false,
@@ -342,6 +385,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { state ->
                 state.copy(
                     loadState = SeriesLoadState.Success(merged),
+                    customRealmCount = customRecords.size,
                     detailSheetRealm = null,
                     expandedRealms = state.expandedRealms - realmId,
                     message = UiMessage(
@@ -364,6 +408,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { state ->
                 state.copy(
                     loadState = SeriesLoadState.Success(merged),
+                    customRealmCount = customRecords.size,
                     expandedRealms = state.expandedRealms + record.realm.id,
                     highlightedRealmId = record.realm.id,
                     message = UiMessage(text = "Ranah \"${record.realm.nama}\" dipulihkan")
@@ -431,6 +476,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val notice = updater.installApk(apkFile)
                     _uiState.update {
                         it.copy(
+                            updateCacheBytes = updater.getUpdateCacheSizeBytes(),
                             updateState = UpdateState.ReadyToInstall(apkFile, release, notice),
                             message = notice?.let { msg -> UiMessage(text = msg) } ?: it.message
                         )
@@ -439,6 +485,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onFailure = { err ->
                     _uiState.update {
                         it.copy(
+                            updateCacheBytes = updater.getUpdateCacheSizeBytes(),
                             updateState = UpdateState.Error(
                                 err.message ?: "Gagal mengunduh file pembaruan."
                             )
@@ -453,6 +500,80 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val notice = updater.installApk(file)
         if (notice != null) {
             _uiState.update { it.copy(message = UiMessage(text = notice)) }
+        }
+    }
+
+    fun exportCustomRealmsJson(): String {
+        return repository.encodeRecordsToJson(customRecords, pretty = true)
+    }
+
+    fun importCustomRealmsJson(rawJson: String) {
+        val parsed = repository.parseRecordsFromJson(rawJson)
+        parsed.fold(
+            onSuccess = { incoming ->
+                viewModelScope.launch {
+                    val existingIds = customRecords.map { it.realm.id }.toSet()
+                    val newOnes = incoming.filterNot { it.realm.id in existingIds }
+                    val mergedRecords = customRecords + newOnes
+                    customRecords = mergedRecords
+                    repository.saveCustomRecords(customRecords)
+                    val mergedSeries = withContext(Dispatchers.Default) {
+                        repository.mergeSeriesWithCustom(baseSeries, customRecords)
+                    }
+                    rebuildSearchIndex(mergedSeries)
+                    _uiState.update {
+                        it.copy(
+                            loadState = SeriesLoadState.Success(mergedSeries),
+                            customRealmCount = customRecords.size,
+                            message = UiMessage(
+                                text = if (newOnes.isEmpty()) {
+                                    "Semua ranah di JSON sudah ada."
+                                } else {
+                                    "${newOnes.size} ranah kustom berhasil diimpor."
+                                }
+                            )
+                        )
+                    }
+                }
+            },
+            onFailure = { err ->
+                showMessage(err.message ?: "Gagal mengimpor JSON ranah kustom.")
+            }
+        )
+    }
+
+    fun clearUpdateCache() {
+        val cleared = updater.clearUpdateCache()
+        _uiState.update {
+            it.copy(
+                updateCacheBytes = 0L,
+                updateState = if (it.updateState is UpdateState.ReadyToInstall) UpdateState.Idle else it.updateState,
+                message = UiMessage(
+                    text = if (cleared > 0L) {
+                        "Cache APK dibersihkan (${formatBytes(cleared)})."
+                    } else {
+                        "Cache APK sudah kosong."
+                    }
+                )
+            )
+        }
+    }
+
+    fun resetAllProgress() {
+        progressStore.clearAll()
+        _uiState.update {
+            it.copy(
+                progressBySeries = emptyMap(),
+                message = UiMessage(text = "Semua penanda posisi kultivasi telah direset.")
+            )
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        return when {
+            bytes < 1024L -> "$bytes B"
+            bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+            else -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
         }
     }
 
@@ -486,7 +607,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return matches
     }
 
-    private fun rebuildSearchIndex(seriesList: List<ManhuaSeries>) {
+    private suspend fun rebuildSearchIndex(seriesList: List<ManhuaSeries>) = withContext(Dispatchers.Default) {
         val map = HashMap<String, String>(64)
         seriesList.forEach { series ->
             series.ranah.forEach { realm ->

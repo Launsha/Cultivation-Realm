@@ -180,13 +180,22 @@ fun RanahKultivasiTheme(
         ThemeMode.GELAP -> true
         ThemeMode.SISTEM -> systemDark
     }
-    val palette = RanahPalettes.get(settings.palet, useDark)
+    val basePalette = RanahPalettes.get(settings.palet, useDark)
+    val palette = if (settings.kontrasTinggi) {
+        basePalette.copy(
+            redup = mixColor(basePalette.ink, basePalette.redup, 0.45f),
+            garis = mixColor(basePalette.ink, basePalette.garis, 0.35f)
+        )
+    } else {
+        basePalette
+    }
     val bodyFamily = when (settings.huruf) {
         FontChoice.STANDAR -> SourceSans3FontFamily
         FontChoice.SERIF -> FontFamily.Serif
         FontChoice.SISTEM -> FontFamily.SansSerif
     }
     val base = settings.ukuran.toFloat()
+    val lineMult = (settings.jarakBaris / 100f).coerceIn(1.2f, 1.8f)
 
     val colorScheme = if (useDark) {
         darkColorScheme(
@@ -243,19 +252,19 @@ fun RanahKultivasiTheme(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
             fontSize = base.sp,
-            lineHeight = (base * 1.48f).sp
+            lineHeight = (base * lineMult).sp
         ),
         bodyMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
             fontSize = (base * 0.93f).sp,
-            lineHeight = (base * 0.93f * 1.42f).sp
+            lineHeight = (base * 0.93f * (lineMult - 0.06f).coerceAtLeast(1.15f)).sp
         ),
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
             fontSize = (base * 0.82f).sp,
-            lineHeight = (base * 0.82f * 1.38f).sp
+            lineHeight = (base * 0.82f * (lineMult - 0.1f).coerceAtLeast(1.12f)).sp
         ),
         labelLarge = TextStyle(
             fontFamily = bodyFamily,

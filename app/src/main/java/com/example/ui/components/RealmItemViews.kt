@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,11 +105,18 @@ fun RealmCardItem(
     val displayFont = LocalDisplayFont.current
 
     val p = if (totalCount > 1) realmIndex.toFloat() / (totalCount - 1).toFloat() else 1f
-    val mixedColor = mixColor(seriesAccent, palette.bg, 0.16f + p * 0.78f)
-    val deepMixed = mixColor(seriesAccent, palette.bg, 0.28f + p * 0.72f)
-    val onMixedColor = contrastTextFor(mixedColor)
+    val mixedColor = remember(seriesAccent, palette.bg, p) {
+        mixColor(seriesAccent, palette.bg, 0.16f + p * 0.78f)
+    }
+    val deepMixed = remember(seriesAccent, palette.bg, p) {
+        mixColor(seriesAccent, palette.bg, 0.28f + p * 0.72f)
+    }
+    val onMixedColor = remember(mixedColor) { contrastTextFor(mixedColor) }
 
-    val details = evaluateRealmDetails(realm, settings)
+    val details = remember(
+        realm.id, realm.tahap, realm.ciri, realm.alias, realm.catatan,
+        settings.tampilTahap, settings.tampilCiri, settings.tampilAlias
+    ) { evaluateRealmDetails(realm, settings) }
     val shape = RoundedCornerShape(settings.sudut.radiusDp.dp)
     val padV = settings.rapat.padDp.dp
 
@@ -129,12 +137,13 @@ fun RealmCardItem(
         else -> 0.dp
     }
 
+    val borderBoost = if (settings.kontrasTinggi) 0.5.dp else 0.dp
     val borderStroke = when {
         isHighlighted -> BorderStroke(2.5.dp, palette.ink)
-        settings.gayaKartu == CardStyle.GARIS -> BorderStroke(1.5.dp, mixedColor.copy(alpha = 0.7f))
-        settings.gayaKartu == CardStyle.HALUS -> BorderStroke(1.dp, mixedColor.copy(alpha = 0.28f))
-        usesFullFill -> BorderStroke(1.dp, Color.Gray.copy(alpha = 0.2f))
-        else -> BorderStroke(1.dp, palette.garis)
+        settings.gayaKartu == CardStyle.GARIS -> BorderStroke(1.5.dp + borderBoost, mixedColor.copy(alpha = if (settings.kontrasTinggi) 0.9f else 0.7f))
+        settings.gayaKartu == CardStyle.HALUS -> BorderStroke(1.dp + borderBoost, mixedColor.copy(alpha = if (settings.kontrasTinggi) 0.55f else 0.28f))
+        usesFullFill -> BorderStroke(1.dp + borderBoost, if (settings.kontrasTinggi) palette.ink.copy(alpha = 0.45f) else Color.Gray.copy(alpha = 0.2f))
+        else -> BorderStroke(1.dp + borderBoost, palette.garis)
     }
 
     val indentDp = if (settings.tata == LayoutMode.TANGGA) {
@@ -214,6 +223,7 @@ fun RealmCardItem(
                                     details = details,
                                     isExpanded = isExpanded,
                                     isMarkedProgress = isMarkedProgress,
+                                    animate = settings.animasiAktif,
                                     ink = cardInk,
                                     padV = padV,
                                     onToggleProgress = onToggleProgress,
@@ -253,6 +263,7 @@ fun RealmCardItem(
                                 details = details,
                                 isExpanded = isExpanded,
                                 isMarkedProgress = isMarkedProgress,
+                                animate = settings.animasiAktif,
                                 ink = cardInk,
                                 padV = padV,
                                 onToggleProgress = onToggleProgress,
@@ -294,6 +305,7 @@ fun RealmCardItem(
                                 details = details,
                                 isExpanded = isExpanded,
                                 isMarkedProgress = isMarkedProgress,
+                                animate = settings.animasiAktif,
                                 ink = cardInk,
                                 padV = padV,
                                 onToggleProgress = onToggleProgress,
@@ -324,6 +336,7 @@ fun RealmCardItem(
                                 details = details,
                                 isExpanded = isExpanded,
                                 isMarkedProgress = isMarkedProgress,
+                                animate = settings.animasiAktif,
                                 ink = cardInk,
                                 padV = padV,
                                 onToggleProgress = onToggleProgress,
@@ -416,8 +429,10 @@ fun RealmCapsuleChip(
 ) {
     val palette = LocalRanahPalette.current
     val p = if (totalCount > 1) realmIndex.toFloat() / (totalCount - 1).toFloat() else 1f
-    val mixedColor = mixColor(seriesAccent, palette.bg, 0.18f + p * 0.76f)
-    val onMixedColor = contrastTextFor(mixedColor)
+    val mixedColor = remember(seriesAccent, palette.bg, p) {
+        mixColor(seriesAccent, palette.bg, 0.18f + p * 0.76f)
+    }
+    val onMixedColor = remember(mixedColor) { contrastTextFor(mixedColor) }
 
     val bg = when (settings.gayaKartu) {
         CardStyle.GRADIEN -> mixedColor
@@ -631,6 +646,7 @@ private fun RealmDetailsSection(
     details: RealmDetailInfo,
     isExpanded: Boolean,
     isMarkedProgress: Boolean,
+    animate: Boolean,
     ink: Color,
     padV: Dp,
     onToggleProgress: (() -> Unit)?,
@@ -639,12 +655,7 @@ private fun RealmDetailsSection(
 ) {
     val labelStage = stringResource(R.string.label_stage)
     val labelAlias = stringResource(R.string.label_alias)
-
-    AnimatedVisibility(
-        visible = details.hasDetails && isExpanded,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically()
-    ) {
+    val content: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -735,5 +746,17 @@ private fun RealmDetailsSection(
                 }
             }
         }
+    }
+
+    if (animate) {
+        AnimatedVisibility(
+            visible = details.hasDetails && isExpanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            content()
+        }
+    } else if (details.hasDetails && isExpanded) {
+        content()
     }
 }

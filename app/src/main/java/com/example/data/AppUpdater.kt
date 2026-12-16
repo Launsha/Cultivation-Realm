@@ -56,6 +56,20 @@ class AppUpdater(private val context: Context) {
         }
     }
 
+    fun getUpdateCacheSizeBytes(): Long {
+        val dir = File(context.cacheDir, "updates")
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    fun clearUpdateCache(): Long {
+        val dir = File(context.cacheDir, "updates")
+        if (!dir.exists()) return 0L
+        val cleared = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        dir.deleteRecursively()
+        return cleared
+    }
+
     suspend fun checkForUpdate(repoInput: String? = null): UpdateState = withContext(Dispatchers.IO) {
         val repo = (repoInput ?: getRepo()).trim().removePrefix("https://github.com/").trim('/')
         if (!repo.contains("/")) {

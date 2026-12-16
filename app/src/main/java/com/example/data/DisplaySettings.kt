@@ -89,12 +89,23 @@ enum class CardStyle(val key: String, val label: String) {
     }
 }
 
+enum class StartupTab(val key: String, val label: String) {
+    JELAJAH("jelajah", "Jelajah"),
+    CARI("cari", "Cari"),
+    STUDIO("studio", "Gaya");
+
+    companion object {
+        fun fromKey(key: String?): StartupTab = entries.firstOrNull { it.key == key } ?: JELAJAH
+    }
+}
+
 data class DisplaySettings(
     val mode: ThemeMode = ThemeMode.SISTEM,
     val palet: PaletteId = PaletteId.KABUT,
     val aksen: AccentSource = AccentSource.JUDUL,
     val gayaKartu: CardStyle = CardStyle.GRADIEN,
     val ukuran: Int = 16,
+    val jarakBaris: Int = 148,
     val huruf: FontChoice = FontChoice.STANDAR,
     val rapat: DensityMode = DensityMode.NYAMAN,
     val sudut: CornerMode = CornerMode.SEDANG,
@@ -102,13 +113,22 @@ data class DisplaySettings(
     val tata: LayoutMode = LayoutMode.TANGGA,
     val terbalik: Boolean = false,
     val tampilBanner: Boolean = true,
+    val tampilProgres: Boolean = true,
     val tampilNomor: Boolean = true,
     val tampilHan: Boolean = true,
     val tampilTahap: Boolean = true,
     val tampilAlias: Boolean = true,
     val tampilCiri: Boolean = true,
     val tampilKelompok: Boolean = true,
-    val bukaSemua: Boolean = false
+    val bukaSemua: Boolean = false,
+    val haptikAktif: Boolean = true,
+    val animasiAktif: Boolean = true,
+    val tampilSplash: Boolean = true,
+    val kontrasTinggi: Boolean = false,
+    val tabAwal: StartupTab = StartupTab.JELAJAH,
+    val ingatJudulTerakhir: Boolean = true,
+    val judulTerakhirId: String = "",
+    val autoCekUpdate: Boolean = false
 )
 
 class SettingsStore(context: Context) {
@@ -122,6 +142,7 @@ class SettingsStore(context: Context) {
             aksen = AccentSource.fromKey(prefs.getString("aksen", def.aksen.key)),
             gayaKartu = CardStyle.fromKey(prefs.getString("gayaKartu", def.gayaKartu.key)),
             ukuran = prefs.getInt("ukuran", def.ukuran).coerceIn(14, 22),
+            jarakBaris = prefs.getInt("jarakBaris", def.jarakBaris).coerceIn(120, 180),
             huruf = FontChoice.fromKey(prefs.getString("huruf", def.huruf.key)),
             rapat = DensityMode.fromKey(prefs.getString("rapat", def.rapat.key)),
             sudut = CornerMode.fromKey(prefs.getString("sudut", def.sudut.key)),
@@ -129,13 +150,22 @@ class SettingsStore(context: Context) {
             tata = LayoutMode.fromKey(prefs.getString("tata", def.tata.key)),
             terbalik = prefs.getBoolean("terbalik", def.terbalik),
             tampilBanner = prefs.getBoolean("tampilBanner", def.tampilBanner),
+            tampilProgres = prefs.getBoolean("tampilProgres", def.tampilProgres),
             tampilNomor = prefs.getBoolean("tampilNomor", def.tampilNomor),
             tampilHan = prefs.getBoolean("tampilHan", def.tampilHan),
             tampilTahap = prefs.getBoolean("tampilTahap", def.tampilTahap),
             tampilAlias = prefs.getBoolean("tampilAlias", def.tampilAlias),
             tampilCiri = prefs.getBoolean("tampilCiri", def.tampilCiri),
             tampilKelompok = prefs.getBoolean("tampilKelompok", def.tampilKelompok),
-            bukaSemua = prefs.getBoolean("bukaSemua", def.bukaSemua)
+            bukaSemua = prefs.getBoolean("bukaSemua", def.bukaSemua),
+            haptikAktif = prefs.getBoolean("haptikAktif", def.haptikAktif),
+            animasiAktif = prefs.getBoolean("animasiAktif", def.animasiAktif),
+            tampilSplash = prefs.getBoolean("tampilSplash", def.tampilSplash),
+            kontrasTinggi = prefs.getBoolean("kontrasTinggi", def.kontrasTinggi),
+            tabAwal = StartupTab.fromKey(prefs.getString("tabAwal", def.tabAwal.key)),
+            ingatJudulTerakhir = prefs.getBoolean("ingatJudulTerakhir", def.ingatJudulTerakhir),
+            judulTerakhirId = prefs.getString("judulTerakhirId", def.judulTerakhirId).orEmpty(),
+            autoCekUpdate = prefs.getBoolean("autoCekUpdate", def.autoCekUpdate)
         )
     }
 
@@ -146,6 +176,7 @@ class SettingsStore(context: Context) {
             .putString("aksen", s.aksen.key)
             .putString("gayaKartu", s.gayaKartu.key)
             .putInt("ukuran", s.ukuran)
+            .putInt("jarakBaris", s.jarakBaris)
             .putString("huruf", s.huruf.key)
             .putString("rapat", s.rapat.key)
             .putString("sudut", s.sudut.key)
@@ -153,6 +184,7 @@ class SettingsStore(context: Context) {
             .putString("tata", s.tata.key)
             .putBoolean("terbalik", s.terbalik)
             .putBoolean("tampilBanner", s.tampilBanner)
+            .putBoolean("tampilProgres", s.tampilProgres)
             .putBoolean("tampilNomor", s.tampilNomor)
             .putBoolean("tampilHan", s.tampilHan)
             .putBoolean("tampilTahap", s.tampilTahap)
@@ -160,6 +192,14 @@ class SettingsStore(context: Context) {
             .putBoolean("tampilCiri", s.tampilCiri)
             .putBoolean("tampilKelompok", s.tampilKelompok)
             .putBoolean("bukaSemua", s.bukaSemua)
+            .putBoolean("haptikAktif", s.haptikAktif)
+            .putBoolean("animasiAktif", s.animasiAktif)
+            .putBoolean("tampilSplash", s.tampilSplash)
+            .putBoolean("kontrasTinggi", s.kontrasTinggi)
+            .putString("tabAwal", s.tabAwal.key)
+            .putBoolean("ingatJudulTerakhir", s.ingatJudulTerakhir)
+            .putString("judulTerakhirId", s.judulTerakhirId)
+            .putBoolean("autoCekUpdate", s.autoCekUpdate)
             .apply()
     }
 }
