@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ranah Kultivasi</string>
+    <string name="main_title">Tangga Ranah Kultivasi</string>
+    <string name="main_subtitle">Urutan ranah dari beberapa komik manhua, dari yang terendah ke tertinggi.</string>
+    <string name="search_placeholder">Cari ranah, nama lain, atau tulisan Han</string>
+    <string name="search_content_desc">Cari ranah</string>
+    <string name="clear_search_desc">Hapus pencarian</string>
+    <string name="settings_desc">Pengaturan tampilan</string>
+    <string name="loading_data">Memuat data…</string>
+    <string name="error_load_data">Data tidak bisa dimuat. Pastikan file JSON tersedia di aset aplikasi.</string>
+    <string name="sort_lowest_first">Urutan: terendah di atas</string>
+    <string name="sort_highest_first">Urutan: tertinggi di atas</string>
+    <string name="status_complete">Lengkap</string>
+    <string name="status_incomplete">Belum lengkap</string>
+    <string name="realm_count_format">%1$d ranah</string>
+    <string name="source_header">Sumber data (wiki penggemar, bukan sumber resmi):</string>
+    <string name="search_count_format">%1$d hasil untuk \u201c%2$s\u201d</string>
+    <string name="search_empty">Tidak ada ranah yang cocok. Coba kata lain, nama lain dalam bahasa Inggris, atau tulisan Han.</string>
+    <string name="search_item_subtitle">%1$s, ranah ke-%2$d</string>
+    <string name="label_stage">Tahap: </string>
+    <string name="label_alias">Nama lain: </string>
+    <string name="settings_title">Pengaturan tampilan</string>
+    <string name="settings_done">Selesai</string>
+    <string name="settings_section_theme">Tema</string>
+    <string name="settings_mode">Mode</string>
+    <string name="settings_palette">Palet warna</string>
+    <string name="settings_realm_color">Warna ranah</string>
+    <string name="settings_section_font">Huruf</string>
+    <string name="settings_size_format">Ukuran: %1$d px</string>
+    <string name="settings_font_family">Jenis huruf</string>
+    <string name="settings_section_shape">Bentuk</string>
+    <string name="settings_density">Kerapatan</string>
+    <string name="settings_corners">Sudut</string>
+    <string name="settings_indent_format">Geseran tangga: %1$d%%</string>
+    <string name="settings_section_content">Isi yang ditampilkan</string>
+    <string name="toggle_number">Nomor urut</string>
+    <string name="toggle_han">Tulisan Han</string>
+    <string name="toggle_stage">Tahap di dalam ranah</string>
+    <string name="toggle_alias">Nama lain</string>
+    <string name="toggle_traits">Ciri dan catatan</string>
+    <string name="toggle_group">Judul kelompok (wilayah/alam)</string>
+    <string name="toggle_expand_all">Buka semua rincian</string>
+    <string name="settings_reset">Kembalikan ke pengaturan awal</string>
+    <string name="settings_saved_note">Pengaturan tersimpan di perangkat ini saja.</string>
+</resources>

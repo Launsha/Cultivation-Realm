@@ -1,0 +1,306 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.CultivationRealm
+import com.example.data.CultivationRepository
+import com.example.data.CustomRealmRecord
+import com.example.data.DisplaySettings
+import com.example.data.ManhuaSeries
+import com.example.data.SearchMatch
+import com.example.data.SettingsStore
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+enum class AppTab(val label: String) {
+    JELAJAH("Jelajah"),
+    CARI("Cari"),
+    STUDIO("Gaya")
+}
+
+sealed interface SeriesLoadState {
+    data object Loading : SeriesLoadState
+    data class Success(val series: List<ManhuaSeries>) : SeriesLoadState
+    data object Error : SeriesLoadState
+}
+
+data class MainUiState(
+    val loadState: SeriesLoadState = SeriesLoadState.Loading,
+    val activeTab: AppTab = AppTab.JELAJAH,
+    val activeSeriesIndex: Int = 0,
+    val searchQuery: String = "",
+    val searchSeriesFilterId: String? = null,
+    val settings: DisplaySettings = DisplaySettings(),
+    val isAddRealmOpen: Boolean = false,
+    val detailSheetRealm: Pair<Int, Int>? = null,
+    val expandedRealms: Set<String> = emptySet(),
+    val highlightedRealmId: String? = null,
+    val scrollToRealmId: String? = null
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = CultivationRepository(application)
+    private val settingsStore = SettingsStore(application)
+
+    private var baseSeries: List<ManhuaSeries> = emptyList()
+    private var customRecords: List<CustomRealmRecord> = emptyList()
+
+    private val _uiState = MutableStateFlow(
+        MainUiState(settings = settingsStore.load())
+    )
+    val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    init {
+        loadSeries()
+    }
+
+    private fun loadSeries() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(loadState = SeriesLoadState.Loading) }
+            try {
+                baseSeries = repository.loadBaseSeries()
+                customRecords = repository.loadCustomRecords()
+                val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
+                _uiState.update { it.copy(loadState = SeriesLoadState.Success(merged)) }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(loadState = SeriesLoadState.Error) }
+            }
+        }
+    }
+
+    fun selectTab(tab: AppTab) {
+        _uiState.update { it.copy(activeTab = tab) }
+    }
+
+    fun selectSeries(index: Int) {
+        _uiState.update {
+            it.copy(
+                activeSeriesIndex = index,
+                scrollToRealmId = null
+            )
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun setSearchSeriesFilter(seriesId: String?) {
+        _uiState.update { it.copy(searchSeriesFilterId = seriesId) }
+    }
+
+    fun setAddRealmOpen(open: Boolean) {
+        _uiState.update { it.copy(isAddRealmOpen = open) }
+    }
+
+    fun openDetailSheet(seriesIndex: Int, realmIndex: Int) {
+        _uiState.update { it.copy(detailSheetRealm = seriesIndex to realmIndex) }
+    }
+
+    fun closeDetailSheet() {
+        _uiState.update { it.copy(detailSheetRealm = null) }
+    }
+
+    fun updateSettings(transform: (DisplaySettings) -> DisplaySettings) {
+        _uiState.update { state ->
+            val updated = transform(state.settings)
+            settingsStore.save(updated)
+            val expanded = if (updated.bukaSemua != state.settings.bukaSemua) {
+                emptySet()
+            } else {
+                state.expandedRealms
+            }
+            state.copy(settings = updated, expandedRealms = expanded)
+        }
+    }
+
+    fun resetSettings() {
+        val defaults = DisplaySettings()
+        settingsStore.save(defaults)
+        _uiState.update {
+            it.copy(settings = defaults, expandedRealms = emptySet())
+        }
+    }
+
+    fun toggleRealmExpanded(realmId: String) {
+        _uiState.update { state ->
+            val next = if (realmId in state.expandedRealms) {
+                state.expandedRealms - realmId
+            } else {
+                state.expandedRealms + realmId
+            }
+            state.copy(expandedRealms = next)
+        }
+    }
+
+    fun addCustomRealm(
+        seriesId: String,
+        insertIndex: Int,
+        nama: String,
+        han: String,
+        kelompok: String,
+        tahap: String,
+        aliasCsv: String,
+        ciri: String,
+        catatan: String
+    ) {
+        val cleanName = nama.trim()
+        if (cleanName.isEmpty()) return
+
+        val aliases = aliasCsv
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        val newRealm = CultivationRealm(
+            id = "custom_${UUID.randomUUID()}",
+            nama = cleanName,
+            han = han.trim(),
+            kelompok = kelompok.trim(),
+            tahap = tahap.trim(),
+            alias = aliases,
+            ciri = ciri.trim(),
+            catatan = catatan.trim(),
+            isCustom = true
+        )
+        val record = CustomRealmRecord(
+            seriesId = seriesId,
+            insertIndex = insertIndex,
+            realm = newRealm
+        )
+
+        viewModelScope.launch {
+            customRecords = customRecords + record
+            repository.saveCustomRecords(customRecords)
+            val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
+            val targetSeriesIndex = merged.indexOfFirst { it.id == seriesId }.coerceAtLeast(0)
+            _uiState.update { state ->
+                state.copy(
+                    loadState = SeriesLoadState.Success(merged),
+                    activeSeriesIndex = targetSeriesIndex,
+                    activeTab = AppTab.JELAJAH,
+                    isAddRealmOpen = false,
+                    expandedRealms = state.expandedRealms + newRealm.id,
+                    highlightedRealmId = newRealm.id,
+                    scrollToRealmId = newRealm.id
+                )
+            }
+            delay(2000)
+            _uiState.update { state ->
+                if (state.highlightedRealmId == newRealm.id) state.copy(highlightedRealmId = null) else state
+            }
+        }
+    }
+
+    fun deleteCustomRealm(realmId: String) {
+        viewModelScope.launch {
+            customRecords = customRecords.filterNot { it.realm.id == realmId }
+            repository.saveCustomRecords(customRecords)
+            val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
+            _uiState.update { state ->
+                state.copy(
+                    loadState = SeriesLoadState.Success(merged),
+                    detailSheetRealm = null,
+                    expandedRealms = state.expandedRealms - realmId
+                )
+            }
+        }
+    }
+
+    fun openRealmFromSearch(seriesIndex: Int, realm: CultivationRealm) {
+        _uiState.update { state ->
+            state.copy(
+                activeTab = AppTab.JELAJAH,
+                activeSeriesIndex = seriesIndex,
+                expandedRealms = state.expandedRealms + realm.id,
+                highlightedRealmId = realm.id,
+                scrollToRealmId = realm.id
+            )
+        }
+        viewModelScope.launch {
+            delay(2000)
+            _uiState.update { state ->
+                if (state.highlightedRealmId == realm.id) state.copy(highlightedRealmId = null) else state
+            }
+        }
+    }
+
+    fun consumeScrollRequest() {
+        _uiState.update { it.copy(scrollToRealmId = null) }
+    }
+
+    fun searchMatches(
+        seriesList: List<ManhuaSeries>,
+        rawQuery: String,
+        seriesFilterId: String?
+    ): List<SearchMatch> {
+        val tokens = rawQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return emptyList()
+
+        val matches = mutableListOf<SearchMatch>()
+        seriesList.forEachIndexed { ti, series ->
+            if (seriesFilterId != null && series.id != seriesFilterId) return@forEachIndexed
+            series.ranah.forEachIndexed { ri, realm ->
+                if (matchesTokens(series, realm, tokens)) {
+                    val snippet = buildSnippet(realm, tokens)
+                    matches.add(
+                        SearchMatch(
+                            seriesIndex = ti,
+                            realmIndex = ri,
+                            series = series,
+                            realm = realm,
+                            snippetLabel = snippet?.first,
+                            snippetText = snippet?.second
+                        )
+                    )
+                }
+            }
+        }
+        return matches
+    }
+
+    private fun matchesTokens(series: ManhuaSeries, realm: CultivationRealm, tokens: List<String>): Boolean {
+        val combined = listOf(
+            series.judul,
+            realm.nama,
+            realm.han,
+            realm.alias.joinToString(" "),
+            realm.ciri,
+            realm.catatan,
+            realm.tahap,
+            realm.kelompok
+        ).joinToString(" ").lowercase()
+        return tokens.all { combined.contains(it) }
+    }
+
+    private fun buildSnippet(realm: CultivationRealm, tokens: List<String>): Pair<String, String>? {
+        val fields = listOf(
+            "Nama lain" to realm.alias.joinToString(", "),
+            "Ciri" to realm.ciri,
+            "Catatan" to realm.catatan,
+            "Tahap" to realm.tahap,
+            "Kelompok" to realm.kelompok
+        )
+        for ((label, value) in fields) {
+            if (value.isEmpty()) continue
+            val low = value.lowercase()
+            for (token in tokens) {
+                val idx = low.indexOf(token)
+                if (idx != -1) {
+                    val start = maxOf(0, idx - 40)
+                    val end = minOf(value.length, start + 140)
+                    val prefix = if (start > 0) "…" else ""
+                    val suffix = if (end < value.length) "…" else ""
+                    return label to "$prefix${value.substring(start, end)}$suffix"
+                }
+            }
+        }
+        return null
+    }
+}

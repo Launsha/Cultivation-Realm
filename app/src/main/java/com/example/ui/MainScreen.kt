@@ -1,0 +1,940 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.AccentSource
+import com.example.data.CultivationRealm
+import com.example.data.DisplaySettings
+import com.example.data.LayoutMode
+import com.example.data.ManhuaSeries
+import com.example.ui.components.AddRealmSheet
+import com.example.ui.components.DesignStudioScreen
+import com.example.ui.components.RealmCapsuleChip
+import com.example.ui.components.RealmCardItem
+import com.example.ui.components.RealmDetailSheet
+import com.example.ui.components.SearchScreen
+import com.example.ui.components.SegmentChip
+import com.example.ui.theme.LocalRanahPalette
+import com.example.ui.theme.contrastTextFor
+import com.example.ui.theme.parseHexColor
+
+private sealed interface DisplayListEntry {
+    data class GroupHeader(val title: String) : DisplayListEntry
+    data class RealmRow(val realmIndex: Int, val realm: CultivationRealm) : DisplayListEntry
+    data class CardPair(
+        val firstIndex: Int,
+        val firstRealm: CultivationRealm,
+        val secondIndex: Int?,
+        val secondRealm: CultivationRealm?
+    ) : DisplayListEntry
+    data class CapsuleBlock(val items: List<Pair<Int, CultivationRealm>>) : DisplayListEntry
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MainScreen(viewModel: MainViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val palette = LocalRanahPalette.current
+    val settings = state.settings
+    val listState = rememberLazyListState()
+
+    val seriesList = (state.loadState as? SeriesLoadState.Success)?.series.orEmpty()
+    val activeIndex = state.activeSeriesIndex.coerceIn(0, (seriesList.size - 1).coerceAtLeast(0))
+    val activeSeries = seriesList.getOrNull(activeIndex)
+    val activeAccent = if (activeSeries != null && settings.aksen == AccentSource.JUDUL) {
+        parseHexColor(activeSeries.warna, palette.aksen)
+    } else {
+        palette.aksen
+    }
+
+    if (state.activeTab != AppTab.JELAJAH) {
+        BackHandler {
+            viewModel.selectTab(AppTab.JELAJAH)
+        }
+    }
+
+    val searchMatches by remember(seriesList, state.searchQuery, state.searchSeriesFilterId) {
+        derivedStateOf {
+            if (state.searchQuery.trim().isNotEmpty()) {
+                viewModel.searchMatches(seriesList, state.searchQuery, state.searchSeriesFilterId)
+            } else {
+                emptyList()
+            }
+        }
+    }
+
+    val displayEntries = remember(activeSeries, settings.terbalik, settings.tampilKelompok, settings.tata) {
+        if (activeSeries == null) emptyList() else buildDisplayEntries(activeSeries, settings)
+    }
+
+    LaunchedEffect(state.scrollToRealmId, displayEntries, state.activeTab) {
+        val targetId = state.scrollToRealmId ?: return@LaunchedEffect
+        if (state.activeTab != AppTab.JELAJAH) return@LaunchedEffect
+        val entryIdx = displayEntries.indexOfFirst { entry ->
+            when (entry) {
+                is DisplayListEntry.RealmRow -> entry.realm.id == targetId
+                is DisplayListEntry.CardPair -> entry.firstRealm.id == targetId || entry.secondRealm?.id == targetId
+                is DisplayListEntry.CapsuleBlock -> entry.items.any { it.second.id == targetId }
+                else -> false
+            }
+        }
+        if (entryIdx >= 0) {
+            listState.animateScrollToItem(index = (entryIdx + 4).coerceAtLeast(0))
+        }
+        viewModel.consumeScrollRequest()
+    }
+
+    Scaffold(
+        containerColor = palette.bg,
+        contentColor = palette.ink,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        floatingActionButton = {
+            if (state.activeTab == AppTab.JELAJAH && seriesList.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = { viewModel.setAddRealmOpen(true) },
+                    containerColor = activeAccent,
+                    contentColor = contrastTextFor(activeAccent),
+                    shape = CircleShape,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+                    modifier = Modifier.testTag("add_realm_fab")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Ranah",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        },
+        bottomBar = {
+            FloatingBottomNavBar(
+                activeTab = state.activeTab,
+                accentColor = activeAccent,
+                onSelectTab = viewModel::selectTab
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(palette.bg),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            when (state.activeTab) {
+                AppTab.JELAJAH -> {
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        val contentWidth = minOf(maxWidth, 680.dp)
+                        val maxIndentWidth: Dp = minOf(contentWidth * 0.12f, 90.dp)
+
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .widthIn(max = 680.dp)
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(
+                                when (settings.tata) {
+                                    LayoutMode.RAPAT -> 4.dp
+                                    LayoutMode.KAPSUL -> 8.dp
+                                    else -> 7.dp
+                                }
+                            )
+                        ) {
+                            // Compact app title
+                            item(key = "app_header") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 18.dp, bottom = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Bottom
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.main_title),
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            color = palette.ink
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.main_subtitle),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.redup,
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Series tabs
+                            if (seriesList.isNotEmpty()) {
+                                item(key = "series_tabs") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(bottom = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        seriesList.forEachIndexed { index, series ->
+                                            val selected = index == activeIndex
+                                            val tabAccent = if (settings.aksen == AccentSource.JUDUL) {
+                                                parseHexColor(series.warna, palette.aksen)
+                                            } else {
+                                                palette.aksen
+                                            }
+                                            Surface(
+                                                onClick = { viewModel.selectSeries(index) },
+                                                shape = CircleShape,
+                                                color = if (selected) tabAccent else palette.surf,
+                                                border = BorderStroke(
+                                                    1.5.dp,
+                                                    if (selected) Color.Transparent else palette.garis
+                                                ),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("series_tab_${series.id}")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = series.judul,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = if (selected) contrastTextFor(tabAccent) else palette.ink
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Series Hero Banner Card
+                            if (activeSeries != null) {
+                                item(key = "hero_banner_${activeSeries.id}") {
+                                    SeriesHeroCard(
+                                        series = activeSeries,
+                                        seriesAccent = activeAccent,
+                                        showArtwork = settings.tampilBanner,
+                                        cornerRadiusDp = settings.sudut.radiusDp
+                                    )
+                                }
+                            }
+
+                            // Layout switcher + Sort control
+                            item(key = "toolbar") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp, bottom = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        LayoutMode.entries.forEach { layoutMode ->
+                                            SegmentChip(
+                                                label = layoutMode.label,
+                                                selected = settings.tata == layoutMode,
+                                                cornerRadiusDp = settings.sudut.radiusDp,
+                                                onClick = {
+                                                    viewModel.updateSettings { it.copy(tata = layoutMode) }
+                                                },
+                                                testTag = "layout_${layoutMode.key}"
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (activeSeries != null) {
+                                            Text(
+                                                text = stringResource(R.string.realm_count_format, activeSeries.ranah.size),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.redup
+                                            )
+                                        }
+                                        Surface(
+                                            onClick = {
+                                                viewModel.updateSettings { it.copy(terbalik = !it.terbalik) }
+                                            },
+                                            shape = RoundedCornerShape(settings.sudut.radiusDp.dp),
+                                            color = palette.surf,
+                                            border = BorderStroke(1.5.dp, palette.garis),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("sort_toggle_button")
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (settings.terbalik) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
+                                                    contentDescription = null,
+                                                    tint = palette.ink,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = if (settings.terbalik) "Tertinggi di atas" else "Terendah di atas",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = palette.ink
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            when (state.loadState) {
+                                is SeriesLoadState.Loading -> {
+                                    item(key = "loading") {
+                                        MessageCard(stringResource(R.string.loading_data), settings.sudut.radiusDp)
+                                    }
+                                }
+
+                                is SeriesLoadState.Error -> {
+                                    item(key = "error") {
+                                        MessageCard(stringResource(R.string.error_load_data), settings.sudut.radiusDp)
+                                    }
+                                }
+
+                                is SeriesLoadState.Success -> {
+                                    if (activeSeries != null) {
+                                        displayEntries.forEachIndexed { entryIdx, entry ->
+                                            when (entry) {
+                                                is DisplayListEntry.GroupHeader -> {
+                                                    item(key = "group_${activeSeries.id}_$entryIdx") {
+                                                        Text(
+                                                            text = entry.title,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            color = palette.redup,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(
+                                                                    top = if (entryIdx == 0) 2.dp else 14.dp,
+                                                                    bottom = 2.dp,
+                                                                    start = if (settings.tata == LayoutMode.GARIS) 34.dp else 2.dp
+                                                                )
+                                                        )
+                                                    }
+                                                }
+
+                                                is DisplayListEntry.RealmRow -> {
+                                                    item(key = "realm_${entry.realm.id}") {
+                                                        val isExpanded = if (settings.bukaSemua) {
+                                                            entry.realm.id !in state.expandedRealms
+                                                        } else {
+                                                            entry.realm.id in state.expandedRealms
+                                                        }
+                                                        RealmCardItem(
+                                                            realm = entry.realm,
+                                                            realmIndex = entry.realmIndex,
+                                                            totalCount = activeSeries.ranah.size,
+                                                            seriesAccent = activeAccent,
+                                                            settings = settings,
+                                                            isExpanded = isExpanded,
+                                                            isHighlighted = state.highlightedRealmId == entry.realm.id,
+                                                            maxIndentWidth = maxIndentWidth,
+                                                            onToggleExpand = {
+                                                                viewModel.toggleRealmExpanded(entry.realm.id)
+                                                            },
+                                                            onDeleteCustom = if (entry.realm.isCustom) {
+                                                                { viewModel.deleteCustomRealm(entry.realm.id) }
+                                                            } else null
+                                                        )
+                                                    }
+                                                }
+
+                                                is DisplayListEntry.CardPair -> {
+                                                    item(key = "pair_${entry.firstRealm.id}") {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                            verticalAlignment = Alignment.Top
+                                                        ) {
+                                                            val firstExpanded = if (settings.bukaSemua) {
+                                                                entry.firstRealm.id !in state.expandedRealms
+                                                            } else {
+                                                                entry.firstRealm.id in state.expandedRealms
+                                                            }
+                                                            Box(modifier = Modifier.weight(1f)) {
+                                                                RealmCardItem(
+                                                                    realm = entry.firstRealm,
+                                                                    realmIndex = entry.firstIndex,
+                                                                    totalCount = activeSeries.ranah.size,
+                                                                    seriesAccent = activeAccent,
+                                                                    settings = settings,
+                                                                    isExpanded = firstExpanded,
+                                                                    isHighlighted = state.highlightedRealmId == entry.firstRealm.id,
+                                                                    maxIndentWidth = 0.dp,
+                                                                    onToggleExpand = {
+                                                                        viewModel.toggleRealmExpanded(entry.firstRealm.id)
+                                                                    },
+                                                                    onDeleteCustom = if (entry.firstRealm.isCustom) {
+                                                                        { viewModel.deleteCustomRealm(entry.firstRealm.id) }
+                                                                    } else null
+                                                                )
+                                                            }
+                                                            if (entry.secondIndex != null && entry.secondRealm != null) {
+                                                                val secondExpanded = if (settings.bukaSemua) {
+                                                                    entry.secondRealm.id !in state.expandedRealms
+                                                                } else {
+                                                                    entry.secondRealm.id in state.expandedRealms
+                                                                }
+                                                                Box(modifier = Modifier.weight(1f)) {
+                                                                    RealmCardItem(
+                                                                        realm = entry.secondRealm,
+                                                                        realmIndex = entry.secondIndex,
+                                                                        totalCount = activeSeries.ranah.size,
+                                                                        seriesAccent = activeAccent,
+                                                                        settings = settings,
+                                                                        isExpanded = secondExpanded,
+                                                                        isHighlighted = state.highlightedRealmId == entry.secondRealm.id,
+                                                                        maxIndentWidth = 0.dp,
+                                                                        onToggleExpand = {
+                                                                            viewModel.toggleRealmExpanded(entry.secondRealm.id)
+                                                                        },
+                                                                        onDeleteCustom = if (entry.secondRealm.isCustom) {
+                                                                            { viewModel.deleteCustomRealm(entry.secondRealm.id) }
+                                                                        } else null
+                                                                    )
+                                                                }
+                                                            } else {
+                                                                Spacer(modifier = Modifier.weight(1f))
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                is DisplayListEntry.CapsuleBlock -> {
+                                                    item(key = "capsule_${activeSeries.id}_$entryIdx") {
+                                                        FlowRow(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            entry.items.forEach { (idx, realm) ->
+                                                                RealmCapsuleChip(
+                                                                    realm = realm,
+                                                                    realmIndex = idx,
+                                                                    totalCount = activeSeries.ranah.size,
+                                                                    seriesAccent = activeAccent,
+                                                                    settings = settings,
+                                                                    isHighlighted = state.highlightedRealmId == realm.id,
+                                                                    onClick = {
+                                                                        viewModel.openDetailSheet(activeIndex, idx)
+                                                                    }
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (activeSeries.sumber.isNotEmpty()) {
+                                            item(key = "sources_${activeSeries.id}") {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 24.dp, bottom = 96.dp)
+                                                ) {
+                                                    HorizontalDivider(color = palette.garis, thickness = 1.dp)
+                                                    Spacer(modifier = Modifier.height(14.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.source_header),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = palette.redup
+                                                    )
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    activeSeries.sumber.forEach { src ->
+                                                        Text(
+                                                            text = "\u2022 $src",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = palette.redup,
+                                                            modifier = Modifier.padding(start = 8.dp, bottom = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            item(key = "bottom_spacer") {
+                                                Spacer(modifier = Modifier.height(96.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AppTab.CARI -> {
+                    SearchScreen(
+                        query = state.searchQuery,
+                        seriesList = seriesList,
+                        selectedSeriesFilterId = state.searchSeriesFilterId,
+                        matches = searchMatches,
+                        settings = settings,
+                        onQueryChange = viewModel::updateSearchQuery,
+                        onFilterChange = viewModel::setSearchSeriesFilter,
+                        onMatchClick = { match ->
+                            viewModel.openRealmFromSearch(match.seriesIndex, match.realm)
+                        },
+                        modifier = Modifier.widthIn(max = 680.dp)
+                    )
+                }
+
+                AppTab.STUDIO -> {
+                    DesignStudioScreen(
+                        settings = settings,
+                        previewAccent = activeAccent,
+                        onUpdate = viewModel::updateSettings,
+                        onReset = viewModel::resetSettings,
+                        modifier = Modifier.widthIn(max = 680.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (state.isAddRealmOpen && seriesList.isNotEmpty()) {
+        AddRealmSheet(
+            seriesList = seriesList,
+            initialSeriesIndex = activeIndex,
+            settings = settings,
+            onDismiss = { viewModel.setAddRealmOpen(false) },
+            onAdd = viewModel::addCustomRealm
+        )
+    }
+
+    val detailPair = state.detailSheetRealm
+    if (detailPair != null) {
+        val series = seriesList.getOrNull(detailPair.first)
+        val realm = series?.ranah?.getOrNull(detailPair.second)
+        if (series != null && realm != null) {
+            val accent = if (settings.aksen == AccentSource.JUDUL) {
+                parseHexColor(series.warna, palette.aksen)
+            } else {
+                palette.aksen
+            }
+            RealmDetailSheet(
+                series = series,
+                realm = realm,
+                realmIndex = detailPair.second,
+                seriesAccent = accent,
+                onDeleteCustom = if (realm.isCustom) {
+                    { viewModel.deleteCustomRealm(realm.id) }
+                } else null,
+                onDismiss = viewModel::closeDetailSheet
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeriesHeroCard(
+    series: ManhuaSeries,
+    seriesAccent: Color,
+    showArtwork: Boolean,
+    cornerRadiusDp: Int
+) {
+    val palette = LocalRanahPalette.current
+    val shape = RoundedCornerShape(cornerRadiusDp.coerceAtLeast(10).dp)
+    val isComplete = series.status == "lengkap"
+    val customCount = series.ranah.count { it.isCustom }
+
+    val bannerRes = when (series.id) {
+        "btth" -> R.drawable.img_banner_btth_1797436225125
+        "perfect-world" -> R.drawable.img_banner_pw_1797436225830
+        "martial-peak" -> R.drawable.img_banner_mp_1797436226798
+        else -> null
+    }
+
+    Surface(
+        shape = shape,
+        color = palette.surf,
+        border = BorderStroke(1.dp, palette.garis),
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        if (showArtwork && bannerRes != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(178.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = bannerRes),
+                    contentDescription = series.judul,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.14f),
+                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Black.copy(alpha = 0.84f)
+                                )
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(seriesAccent)
+                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (isComplete) R.string.status_complete
+                                    else R.string.status_incomplete
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = contrastTextFor(seriesAccent)
+                            )
+                        }
+                        if (customCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "+$customCount kustom",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = series.judul,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White
+                    )
+                    Text(
+                        text = series.judulAsli,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.86f)
+                    )
+                    if (series.catatanStatus.isNotBlank()) {
+                        Text(
+                            text = series.catatanStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 2
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .width(6.dp)
+                        .height(110.dp)
+                        .background(seriesAccent)
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = series.judul,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = palette.ink
+                    )
+                    Text(
+                        text = series.judulAsli,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.redup
+                    )
+                    if (series.catatanStatus.isNotBlank()) {
+                        Text(
+                            text = series.catatanStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.ink
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingBottomNavBar(
+    activeTab: AppTab,
+    accentColor: Color,
+    onSelectTab: (AppTab) -> Unit
+) {
+    val palette = LocalRanahPalette.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = palette.surf,
+            border = BorderStroke(1.dp, palette.garis),
+            shadowElevation = 6.dp,
+            modifier = Modifier.widthIn(max = 420.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppTab.entries.forEach { tab ->
+                    val selected = tab == activeTab
+                    val pillBg = if (selected) accentColor.copy(alpha = 0.16f) else Color.Transparent
+                    val contentColor = if (selected) accentColor else palette.redup
+                    val icon = when (tab) {
+                        AppTab.JELAJAH -> if (selected) Icons.Filled.Explore else Icons.Outlined.Explore
+                        AppTab.CARI -> if (selected) Icons.Filled.Search else Icons.Outlined.Search
+                        AppTab.STUDIO -> if (selected) Icons.Filled.Palette else Icons.Outlined.Palette
+                    }
+
+                    Surface(
+                        onClick = { onSelectTab(tab) },
+                        shape = CircleShape,
+                        color = pillBg,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .weight(1f)
+                            .testTag("nav_tab_${tab.name.lowercase()}")
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = tab.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = contentColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageCard(text: String, cornerRadiusDp: Int) {
+    val palette = LocalRanahPalette.current
+    Surface(
+        shape = RoundedCornerShape(cornerRadiusDp.dp),
+        color = palette.surf,
+        border = BorderStroke(1.5.dp, palette.garis),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = palette.ink,
+            modifier = Modifier.padding(14.dp)
+        )
+    }
+}
+
+private fun buildDisplayEntries(
+    series: ManhuaSeries,
+    settings: DisplaySettings
+): List<DisplayListEntry> {
+    val indices = series.ranah.indices.toList().let { if (settings.terbalik) it.reversed() else it }
+    val result = mutableListOf<DisplayListEntry>()
+
+    when (settings.tata) {
+        LayoutMode.KARTU -> {
+            var lastGroup: String? = null
+            val buffer = mutableListOf<Pair<Int, CultivationRealm>>()
+
+            fun flushBuffer() {
+                var i = 0
+                while (i < buffer.size) {
+                    val first = buffer[i]
+                    val second = buffer.getOrNull(i + 1)
+                    result.add(
+                        DisplayListEntry.CardPair(
+                            firstIndex = first.first,
+                            firstRealm = first.second,
+                            secondIndex = second?.first,
+                            secondRealm = second?.second
+                        )
+                    )
+                    i += 2
+                }
+                buffer.clear()
+            }
+
+            for (idx in indices) {
+                val realm = series.ranah[idx]
+                if (settings.tampilKelompok && realm.kelompok.isNotBlank() && realm.kelompok != lastGroup) {
+                    flushBuffer()
+                    result.add(DisplayListEntry.GroupHeader(realm.kelompok))
+                    lastGroup = realm.kelompok
+                }
+                buffer.add(idx to realm)
+            }
+            flushBuffer()
+        }
+
+        LayoutMode.KAPSUL -> {
+            var lastGroup: String? = null
+            val buffer = mutableListOf<Pair<Int, CultivationRealm>>()
+
+            fun flushBuffer() {
+                if (buffer.isNotEmpty()) {
+                    result.add(DisplayListEntry.CapsuleBlock(buffer.toList()))
+                    buffer.clear()
+                }
+            }
+
+            for (idx in indices) {
+                val realm = series.ranah[idx]
+                if (settings.tampilKelompok && realm.kelompok.isNotBlank() && realm.kelompok != lastGroup) {
+                    flushBuffer()
+                    result.add(DisplayListEntry.GroupHeader(realm.kelompok))
+                    lastGroup = realm.kelompok
+                }
+                buffer.add(idx to realm)
+            }
+            flushBuffer()
+        }
+
+        else -> {
+            var lastGroup: String? = null
+            for (idx in indices) {
+                val realm = series.ranah[idx]
+                if (settings.tampilKelompok && realm.kelompok.isNotBlank() && realm.kelompok != lastGroup) {
+                    result.add(DisplayListEntry.GroupHeader(realm.kelompok))
+                    lastGroup = realm.kelompok
+                }
+                result.add(DisplayListEntry.RealmRow(idx, realm))
+            }
+        }
+    }
+
+    return result
+}

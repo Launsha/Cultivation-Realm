@@ -1,0 +1,6 @@
+{
+  "name": "Ranah Kultivasi",
+  "description": "Urutan ranah kultivasi dari beberapa komik manhua, lengkap dengan pencarian, empat tata letak tampilan, dan pengaturan tema.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
