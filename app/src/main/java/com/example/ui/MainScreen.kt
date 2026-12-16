@@ -158,24 +158,22 @@ fun MainScreen(viewModel: MainViewModel) {
         }
     }
 
-    // Debounce search queries for silky-smooth typing
-    var debouncedQuery by remember { mutableStateOf(state.searchQuery) }
-    LaunchedEffect(state.searchQuery) {
-        if (state.searchQuery.isEmpty()) {
-            debouncedQuery = ""
+    // Debounce & run search filtering off the main thread for smooth typing
+    var searchMatches by remember { mutableStateOf<List<com.example.data.SearchMatch>>(emptyList()) }
+    LaunchedEffect(seriesList, state.searchQuery, state.searchSeriesFilterId, settings.debounceCariMs, settings.batasHasilCari) {
+        val raw = state.searchQuery
+        if (raw.trim().isEmpty()) {
+            searchMatches = emptyList()
         } else {
-            delay(140)
-            debouncedQuery = state.searchQuery
-        }
-    }
-
-    val searchMatches by remember(seriesList, debouncedQuery, state.searchSeriesFilterId) {
-        derivedStateOf {
-            if (debouncedQuery.trim().isNotEmpty()) {
-                viewModel.searchMatches(seriesList, debouncedQuery, state.searchSeriesFilterId)
-            } else {
-                emptyList()
+            if (settings.debounceCariMs > 0) {
+                delay(settings.debounceCariMs.toLong())
             }
+            searchMatches = viewModel.searchMatchesAsync(
+                seriesList = seriesList,
+                rawQuery = raw,
+                seriesFilterId = state.searchSeriesFilterId,
+                maxResults = settings.batasHasilCari
+            )
         }
     }
 
@@ -270,13 +268,14 @@ fun MainScreen(viewModel: MainViewModel) {
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.TopCenter
                     ) {
-                        val contentWidth = minOf(maxWidth, 680.dp)
+                        val maxContentDp = settings.lebarKonten.maxWidthDp.dp
+                        val contentWidth = minOf(maxWidth, maxContentDp)
                         val maxIndentWidth: Dp = minOf(contentWidth * 0.12f, 90.dp)
 
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
-                                .widthIn(max = 680.dp)
+                                .widthIn(max = maxContentDp)
                                 .fillMaxSize()
                                 .padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(
@@ -660,9 +659,12 @@ fun MainScreen(viewModel: MainViewModel) {
                         query = state.searchQuery,
                         seriesList = seriesList,
                         selectedSeriesFilterId = state.searchSeriesFilterId,
+                        searchHistory = state.searchHistory,
                         matches = searchMatches,
                         settings = settings,
                         onQueryChange = viewModel::updateSearchQuery,
+                        onSubmitQuery = viewModel::recordSearchQuery,
+                        onClearHistory = viewModel::clearSearchHistory,
                         onFilterChange = viewModel::setSearchSeriesFilter,
                         onMatchClick = { match ->
                             viewModel.openRealmFromSearch(match.seriesIndex, match.realm)
@@ -673,7 +675,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
                             viewModel.openRandomRealm()
                         },
-                        modifier = Modifier.widthIn(max = 680.dp)
+                        modifier = Modifier.widthIn(max = settings.lebarKonten.maxWidthDp.dp)
                     )
                 }
 
@@ -685,7 +687,9 @@ fun MainScreen(viewModel: MainViewModel) {
                         updateRepo = state.updateRepo,
                         updateState = state.updateState,
                         customRealmCount = state.customRealmCount,
+                        indexedRealmCount = state.indexedRealmCount,
                         progressCount = state.progressBySeries.size,
+                        searchHistoryCount = state.searchHistory.size,
                         updateCacheBytes = state.updateCacheBytes,
                         onUpdate = viewModel::updateSettings,
                         onReset = viewModel::resetSettings,
@@ -696,9 +700,11 @@ fun MainScreen(viewModel: MainViewModel) {
                         onExportCustomJson = viewModel::exportCustomRealmsJson,
                         onImportCustomJson = viewModel::importCustomRealmsJson,
                         onClearUpdateCache = viewModel::clearUpdateCache,
+                        onClearSearchHistory = viewModel::clearSearchHistory,
                         onResetProgress = viewModel::resetAllProgress,
+                        onBuildDiagnostics = viewModel::buildDiagnosticsReport,
                         onShowMessage = viewModel::showMessage,
-                        modifier = Modifier.widthIn(max = 680.dp)
+                        modifier = Modifier.widthIn(max = settings.lebarKonten.maxWidthDp.dp)
                     )
                 }
             }

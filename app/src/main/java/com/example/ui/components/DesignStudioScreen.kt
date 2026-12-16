@@ -23,11 +23,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkRemove
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Upload
@@ -72,6 +74,7 @@ import com.example.data.AccentSource
 import com.example.data.CardStyle
 import com.example.data.CornerMode
 import com.example.data.CultivationRealm
+import com.example.data.ContentWidthMode
 import com.example.data.DensityMode
 import com.example.data.DisplaySettings
 import com.example.data.FontChoice
@@ -97,7 +100,9 @@ fun DesignStudioScreen(
     updateRepo: String,
     updateState: UpdateState,
     customRealmCount: Int = 0,
+    indexedRealmCount: Int = 0,
     progressCount: Int = 0,
+    searchHistoryCount: Int = 0,
     updateCacheBytes: Long = 0L,
     onUpdate: ((DisplaySettings) -> DisplaySettings) -> Unit,
     onReset: () -> Unit,
@@ -108,7 +113,9 @@ fun DesignStudioScreen(
     onExportCustomJson: () -> String = { "[]" },
     onImportCustomJson: (String) -> Unit = {},
     onClearUpdateCache: () -> Unit = {},
+    onClearSearchHistory: () -> Unit = {},
     onResetProgress: () -> Unit = {},
+    onBuildDiagnostics: () -> String = { "" },
     onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -497,6 +504,20 @@ fun DesignStudioScreen(
                 onCheckedChange = { v -> onUpdate { it.copy(tampilSplash = v) } },
                 testTag = "toggle_splash"
             )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Biarkan layar tetap menyala",
+                checked = settings.tetapNyala,
+                onCheckedChange = { v -> onUpdate { it.copy(tetapNyala = v) } },
+                testTag = "toggle_keep_screen_on"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Simpan riwayat pencarian",
+                checked = settings.simpanRiwayatCari,
+                onCheckedChange = { v -> onUpdate { it.copy(simpanRiwayatCari = v) } },
+                testTag = "toggle_search_history"
+            )
         }
 
         // Collapsible Advanced Settings section
@@ -580,6 +601,55 @@ fun DesignStudioScreen(
                         )
 
                         HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+                        StudioLabel("Lebar area baca (untuk tablet/layar lebar)")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ContentWidthMode.entries.forEach { w ->
+                                SegmentChip(
+                                    label = w.label,
+                                    selected = settings.lebarKonten == w,
+                                    cornerRadiusDp = settings.sudut.radiusDp,
+                                    onClick = { onUpdate { it.copy(lebarKonten = w) } },
+                                    testTag = "width_mode_${w.key}"
+                                )
+                            }
+                        }
+
+                        StudioLabel("Kecepatan jeda ketik pencarian")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(0 to "Instan", 140 to "Seimbang", 300 to "Hemat daya").forEach { (ms, label) ->
+                                SegmentChip(
+                                    label = label,
+                                    selected = settings.debounceCariMs == ms,
+                                    cornerRadiusDp = settings.sudut.radiusDp,
+                                    onClick = { onUpdate { it.copy(debounceCariMs = ms) } },
+                                    testTag = "debounce_$ms"
+                                )
+                            }
+                        }
+
+                        StudioLabel("Batas hasil pencarian ($indexedRealmCount ranah terindeks)")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(0 to "Semua", 25 to "25 hasil", 50 to "50 hasil").forEach { (limit, label) ->
+                                SegmentChip(
+                                    label = label,
+                                    selected = settings.batasHasilCari == limit,
+                                    cornerRadiusDp = settings.sudut.radiusDp,
+                                    onClick = { onUpdate { it.copy(batasHasilCari = limit) } },
+                                    testTag = "search_limit_$limit"
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
                         StudioLabel("Data Ranah Kustom ($customRealmCount ranah)")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -627,7 +697,7 @@ fun DesignStudioScreen(
                         }
 
                         HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
-                        StudioLabel("Pemeliharaan")
+                        StudioLabel("Pemeliharaan & Diagnostik")
                         OutlinedButton(
                             onClick = onClearUpdateCache,
                             shape = cornerShape,
@@ -642,6 +712,19 @@ fun DesignStudioScreen(
                             Text("Bersihkan Cache APK ($cacheLabel)", color = palette.ink, style = MaterialTheme.typography.labelLarge)
                         }
                         OutlinedButton(
+                            onClick = onClearSearchHistory,
+                            shape = cornerShape,
+                            border = BorderStroke(1.dp, palette.garis),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("clear_history_button")
+                        ) {
+                            Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Hapus Riwayat Pencarian ($searchHistoryCount)", color = palette.ink, style = MaterialTheme.typography.labelLarge)
+                        }
+                        OutlinedButton(
                             onClick = onResetProgress,
                             shape = cornerShape,
                             border = BorderStroke(1.dp, palette.garis),
@@ -653,6 +736,25 @@ fun DesignStudioScreen(
                             Icon(Icons.Outlined.BookmarkRemove, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Reset Penanda Posisi ($progressCount judul)", color = palette.ink, style = MaterialTheme.typography.labelLarge)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val report = onBuildDiagnostics()
+                                if (report.isNotBlank()) {
+                                    clipboard.setText(AnnotatedString(report))
+                                    onShowMessage("Laporan diagnostik disalin ke papan klip.")
+                                }
+                            },
+                            shape = cornerShape,
+                            border = BorderStroke(1.dp, palette.garis),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("copy_diagnostics_button")
+                        ) {
+                            Icon(Icons.Outlined.BugReport, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Salin Laporan Diagnostik", color = palette.ink, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }

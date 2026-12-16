@@ -99,6 +99,16 @@ enum class StartupTab(val key: String, val label: String) {
     }
 }
 
+enum class ContentWidthMode(val key: String, val label: String, val maxWidthDp: Int) {
+    RINGKAS("ringkas", "Ringkas", 580),
+    STANDAR("standar", "Standar", 680),
+    LEBAR("lebar", "Lebar", 920);
+
+    companion object {
+        fun fromKey(key: String?): ContentWidthMode = entries.firstOrNull { it.key == key } ?: STANDAR
+    }
+}
+
 data class DisplaySettings(
     val mode: ThemeMode = ThemeMode.SISTEM,
     val palet: PaletteId = PaletteId.KABUT,
@@ -125,6 +135,11 @@ data class DisplaySettings(
     val animasiAktif: Boolean = true,
     val tampilSplash: Boolean = true,
     val kontrasTinggi: Boolean = false,
+    val tetapNyala: Boolean = false,
+    val simpanRiwayatCari: Boolean = true,
+    val debounceCariMs: Int = 140,
+    val batasHasilCari: Int = 0,
+    val lebarKonten: ContentWidthMode = ContentWidthMode.STANDAR,
     val tabAwal: StartupTab = StartupTab.JELAJAH,
     val ingatJudulTerakhir: Boolean = true,
     val judulTerakhirId: String = "",
@@ -162,6 +177,11 @@ class SettingsStore(context: Context) {
             animasiAktif = prefs.getBoolean("animasiAktif", def.animasiAktif),
             tampilSplash = prefs.getBoolean("tampilSplash", def.tampilSplash),
             kontrasTinggi = prefs.getBoolean("kontrasTinggi", def.kontrasTinggi),
+            tetapNyala = prefs.getBoolean("tetapNyala", def.tetapNyala),
+            simpanRiwayatCari = prefs.getBoolean("simpanRiwayatCari", def.simpanRiwayatCari),
+            debounceCariMs = prefs.getInt("debounceCariMs", def.debounceCariMs).coerceIn(0, 400),
+            batasHasilCari = prefs.getInt("batasHasilCari", def.batasHasilCari).coerceIn(0, 200),
+            lebarKonten = ContentWidthMode.fromKey(prefs.getString("lebarKonten", def.lebarKonten.key)),
             tabAwal = StartupTab.fromKey(prefs.getString("tabAwal", def.tabAwal.key)),
             ingatJudulTerakhir = prefs.getBoolean("ingatJudulTerakhir", def.ingatJudulTerakhir),
             judulTerakhirId = prefs.getString("judulTerakhirId", def.judulTerakhirId).orEmpty(),
@@ -196,10 +216,31 @@ class SettingsStore(context: Context) {
             .putBoolean("animasiAktif", s.animasiAktif)
             .putBoolean("tampilSplash", s.tampilSplash)
             .putBoolean("kontrasTinggi", s.kontrasTinggi)
+            .putBoolean("tetapNyala", s.tetapNyala)
+            .putBoolean("simpanRiwayatCari", s.simpanRiwayatCari)
+            .putInt("debounceCariMs", s.debounceCariMs)
+            .putInt("batasHasilCari", s.batasHasilCari)
+            .putString("lebarKonten", s.lebarKonten.key)
             .putString("tabAwal", s.tabAwal.key)
             .putBoolean("ingatJudulTerakhir", s.ingatJudulTerakhir)
             .putString("judulTerakhirId", s.judulTerakhirId)
             .putBoolean("autoCekUpdate", s.autoCekUpdate)
             .apply()
+    }
+
+    fun loadSearchHistory(): List<String> {
+        val raw = prefs.getString("riwayatCari", "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split("\u001F").map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_SEARCH_HISTORY)
+    }
+
+    fun saveSearchHistory(history: List<String>) {
+        prefs.edit()
+            .putString("riwayatCari", history.take(MAX_SEARCH_HISTORY).joinToString("\u001F"))
+            .apply()
+    }
+
+    companion object {
+        const val MAX_SEARCH_HISTORY = 8
     }
 }

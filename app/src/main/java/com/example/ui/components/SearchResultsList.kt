@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -18,8 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -38,112 +37,91 @@ import com.example.ui.theme.mixColor
 import com.example.ui.theme.parseHexColor
 
 @Composable
-fun SearchResultsView(
-    query: String,
-    matches: List<SearchMatch>,
+fun SearchResultCard(
+    match: SearchMatch,
+    index: Int,
+    tokens: List<String>,
     settings: DisplaySettings,
-    onMatchClick: (SearchMatch) -> Unit
+    onClick: () -> Unit
 ) {
     val palette = LocalRanahPalette.current
-    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val shape = RoundedCornerShape(settings.sudut.radiusDp.dp)
+    val baseColor = remember(match.series.warna, settings.aksen, palette.aksen) {
+        if (settings.aksen == AccentSource.JUDUL) {
+            parseHexColor(match.series.warna, palette.aksen)
+        } else {
+            palette.aksen
+        }
+    }
+    val stripeColor = remember(baseColor, palette.bg, match.series.ranah.size, match.realmIndex) {
+        val n = match.series.ranah.size
+        val p = if (n > 1) match.realmIndex.toFloat() / (n - 1).toFloat() else 1f
+        mixColor(baseColor, palette.bg, 0.14f + p * 0.78f)
+    }
+    val highlightedTitle = remember(match.realm.nama, match.realm.han, tokens) {
+        val titleText = if (match.realm.han.isNotEmpty()) {
+            "${match.realm.nama}  ${match.realm.han}"
+        } else {
+            match.realm.nama
+        }
+        highlightTokens(titleText, tokens)
+    }
+    val highlightedSnippet = remember(match.snippetLabel, match.snippetText, tokens) {
+        if (match.snippetLabel != null && match.snippetText != null) {
+            highlightTokens("${match.snippetLabel}: ${match.snippetText}", tokens)
+        } else null
+    }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.search_count_format, matches.size, query.trim()),
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.redup,
-            modifier = Modifier.padding(bottom = 10.dp)
-        )
-
-        if (matches.isEmpty()) {
-            Surface(
-                shape = shape,
-                color = palette.surf,
-                border = BorderStroke(2.dp, palette.garis),
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = palette.surf,
+        border = BorderStroke(if (settings.kontrasTinggi) 1.5.dp else 1.dp, palette.garis),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("search_result_$index")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("search_empty_message")
+                    .width(8.dp)
+                    .fillMaxHeight()
+                    .background(stripeColor)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(
+                        horizontal = 14.dp,
+                        vertical = settings.rapat.padDp.dp
+                    )
             ) {
                 Text(
-                    text = stringResource(R.string.search_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.ink,
-                    modifier = Modifier.padding(14.dp)
+                    text = stringResource(
+                        R.string.search_item_subtitle,
+                        match.series.judul,
+                        match.realmIndex + 1
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.redup
                 )
-            }
-            return
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            matches.forEachIndexed { idx, match ->
-                val baseColor = if (settings.aksen == AccentSource.JUDUL) {
-                    parseHexColor(match.series.warna, palette.aksen)
-                } else {
-                    palette.aksen
-                }
-                val n = match.series.ranah.size
-                val p = if (n > 1) match.realmIndex.toFloat() / (n - 1).toFloat() else 1f
-                val stripeColor = mixColor(baseColor, palette.bg, 0.14f + p * 0.78f)
-
-                Surface(
-                    onClick = { onMatchClick(match) },
-                    shape = shape,
-                    color = palette.surf,
-                    border = BorderStroke(1.dp, palette.garis),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("search_result_$idx")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(8.dp)
-                                .fillMaxHeight()
-                                .background(stripeColor)
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(
-                                    horizontal = 14.dp,
-                                    vertical = settings.rapat.padDp.dp
-                                )
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.search_item_subtitle,
-                                    match.series.judul,
-                                    match.realmIndex + 1
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.redup
-                            )
-                            val titleText = if (match.realm.han.isNotEmpty()) {
-                                "${match.realm.nama}  ${match.realm.han}"
-                            } else {
-                                match.realm.nama
-                            }
-                            Text(
-                                text = highlightTokens(titleText, tokens),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.ink
-                            )
-                            if (match.snippetLabel != null && match.snippetText != null) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = highlightTokens("${match.snippetLabel}: ${match.snippetText}", tokens),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.redup
-                                )
-                            }
-                        }
-                    }
+                Text(
+                    text = highlightedTitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.ink
+                )
+                if (highlightedSnippet != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = highlightedSnippet,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.redup
+                    )
                 }
             }
         }

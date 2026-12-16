@@ -57,6 +57,7 @@ data class MainUiState(
     val activeSeriesIndex: Int = 0,
     val searchQuery: String = "",
     val searchSeriesFilterId: String? = null,
+    val searchHistory: List<String> = emptyList(),
     val settings: DisplaySettings = DisplaySettings(),
     val isAddRealmOpen: Boolean = false,
     val editingRealm: CultivationRealm? = null,
@@ -64,6 +65,7 @@ data class MainUiState(
     val expandedRealms: Set<String> = emptySet(),
     val progressBySeries: Map<String, String> = emptyMap(),
     val customRealmCount: Int = 0,
+    val indexedRealmCount: Int = 0,
     val updateCacheBytes: Long = 0L,
     val highlightedRealmId: String? = null,
     val scrollToRealmId: String? = null,
@@ -90,6 +92,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         MainUiState(
             activeTab = AppTab.fromStartup(initialSettings.tabAwal),
+            searchHistory = settingsStore.loadSearchHistory(),
             settings = initialSettings,
             progressBySeries = progressStore.loadAll(),
             updateCacheBytes = updater.getUpdateCacheSizeBytes(),
@@ -157,6 +160,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun recordSearchQuery(rawQuery: String) {
+        val state = _uiState.value
+        if (!state.settings.simpanRiwayatCari) return
+        val clean = rawQuery.trim()
+        if (clean.length < 2) return
+        val next = (listOf(clean) + state.searchHistory.filterNot { it.equals(clean, ignoreCase = true) })
+            .take(SettingsStore.MAX_SEARCH_HISTORY)
+        settingsStore.saveSearchHistory(next)
+        _uiState.update { it.copy(searchHistory = next) }
+    }
+
+    fun clearSearchHistory() {
+        settingsStore.saveSearchHistory(emptyList())
+        _uiState.update {
+            it.copy(
+                searchHistory = emptyList(),
+                message = UiMessage(text = "Riwayat pencarian telah dihapus.")
+            )
+        }
+    }
+
+    fun buildDiagnosticsReport(): String {
+        val s = _uiState.value
+        val st = s.settings
+        return buildString {
+            appendLine("Ranah Kultivasi — Laporan Diagnostik")
+            appendLine("Versi: v${s.appVersion}")
+            appendLine("Repo Update: ${s.updateRepo}")
+            appendLine("Ranah Terindeks: ${s.indexedRealmCount} (${s.customRealmCount} kustom)")
+            appendLine("Penanda Progres: ${s.progressBySeries.size} judul")
+            appendLine("Riwayat Pencarian: ${s.searchHistory.size} item")
+            appendLine("Cache APK: ${formatBytes(s.updateCacheBytes)}")
+            appendLine("Tema: ${st.mode.label} / ${st.palet.label} / Kontras=${st.kontrasTinggi}")
+            appendLine("Tata Letak: ${st.tata.label} / Kartu=${st.gayaKartu.label} / Lebar=${st.lebarKonten.label}")
+            appendLine("Performa: Animasi=${st.animasiAktif}, Haptik=${st.haptikAktif}, Debounce=${st.debounceCariMs}ms, BatasCari=${if (st.batasHasilCari == 0) "Semua" else st.batasHasilCari}")
+            appendLine("Layar Tetap Menyala: ${st.tetapNyala}, Splash=${st.tampilSplash}")
+        }
     }
 
     fun setSearchSeriesFilter(seriesId: String?) {
@@ -578,18 +620,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    suspend fun searchMatchesAsync(
+        seriesList: List<ManhuaSeries>,
+        rawQuery: String,
+        seriesFilterId: String?,
+        maxResults: Int = 0
+    ): List<SearchMatch> = withContext(Dispatchers.Default) {
+        searchMatches(seriesList, rawQuery, seriesFilterId, maxResults)
+    }
+
     fun searchMatches(
         seriesList: List<ManhuaSeries>,
         rawQuery: String,
-        seriesFilterId: String?
+        seriesFilterId: String?,
+        maxResults: Int = 0
     ): List<SearchMatch> {
-        val tokens = rawQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = rawQuery.trim().lowercase().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return emptyList()
 
+        val limit = if (maxResults > 0) maxResults else Int.MAX_VALUE
         val matches = mutableListOf<SearchMatch>()
-        seriesList.forEachIndexed { ti, series ->
-            if (seriesFilterId != null && series.id != seriesFilterId) return@forEachIndexed
-            series.ranah.forEachIndexed { ri, realm ->
+        outer@ for (ti in seriesList.indices) {
+            val series = seriesList[ti]
+            if (seriesFilterId != null && series.id != seriesFilterId) continue
+            for (ri in series.ranah.indices) {
+                val realm = series.ranah[ri]
                 if (matchesTokens(series, realm, tokens)) {
                     val snippet = buildSnippet(realm, tokens)
                     matches.add(
@@ -602,6 +657,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             snippetText = snippet?.second
                         )
                     )
+                    if (matches.size >= limit) break@outer
                 }
             }
         }
@@ -609,7 +665,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun rebuildSearchIndex(seriesList: List<ManhuaSeries>) = withContext(Dispatchers.Default) {
-        val map = HashMap<String, String>(64)
+        val map = HashMap<String, String>(seriesList.sumOf { it.ranah.size }.coerceAtLeast(16))
         seriesList.forEach { series ->
             series.ranah.forEach { realm ->
                 map[realm.id] = buildString {
@@ -625,6 +681,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         searchIndex = map
+        _uiState.update { it.copy(indexedRealmCount = map.size) }
     }
 
     private fun matchesTokens(series: ManhuaSeries, realm: CultivationRealm, tokens: List<String>): Boolean {
@@ -664,5 +721,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         return null
+    }
+
+    companion object {
+        private val WHITESPACE_REGEX = Regex("\\s+")
     }
 }
