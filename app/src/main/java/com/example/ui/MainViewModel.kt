@@ -15,6 +15,7 @@ import com.example.data.SearchMatch
 import com.example.data.SettingsStore
 import com.example.data.StartupTab
 import com.example.data.UpdateState
+import com.example.ui.components.SeriesRealmDraft
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,12 +60,12 @@ data class MainUiState(
     val searchSeriesFilterId: String? = null,
     val searchHistory: List<String> = emptyList(),
     val settings: DisplaySettings = DisplaySettings(),
-    val isAddRealmOpen: Boolean = false,
-    val editingRealm: CultivationRealm? = null,
+    val isAddSeriesOpen: Boolean = false,
+    val editingSeries: ManhuaSeries? = null,
     val detailSheetRealm: Pair<Int, Int>? = null,
     val expandedRealms: Set<String> = emptySet(),
     val progressBySeries: Map<String, String> = emptyMap(),
-    val customRealmCount: Int = 0,
+    val customSeriesCount: Int = 0,
     val indexedRealmCount: Int = 0,
     val updateCacheBytes: Long = 0L,
     val highlightedRealmId: String? = null,
@@ -82,8 +83,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val updater = AppUpdater(application)
 
     private var baseSeries: List<ManhuaSeries> = emptyList()
-    private var customRecords: List<CustomRealmRecord> = emptyList()
-    private var lastDeletedRecord: CustomRealmRecord? = null
+    private var legacyRecords: List<CustomRealmRecord> = emptyList()
+    private var customSeriesList: List<ManhuaSeries> = emptyList()
+    private var lastDeletedSeries: Pair<ManhuaSeries, String?>? = null
     @Volatile
     private var searchIndex: Map<String, String> = emptyMap()
 
@@ -114,9 +116,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(loadState = SeriesLoadState.Loading) }
             try {
                 baseSeries = repository.loadBaseSeries()
-                customRecords = repository.loadCustomRecords()
+                legacyRecords = repository.loadLegacyCustomRecords()
+                customSeriesList = repository.loadCustomSeries()
                 val merged = withContext(Dispatchers.Default) {
-                    repository.mergeSeriesWithCustom(baseSeries, customRecords)
+                    repository.combineSeries(baseSeries, legacyRecords, customSeriesList)
                 }
                 rebuildSearchIndex(merged)
                 val restoredIdx = if (initialSettings.ingatJudulTerakhir && initialSettings.judulTerakhirId.isNotBlank()) {
@@ -128,7 +131,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         loadState = SeriesLoadState.Success(merged),
                         activeSeriesIndex = restoredIdx,
-                        customRealmCount = customRecords.size
+                        customSeriesCount = customSeriesList.size
                     )
                 }
             } catch (_: Exception) {
@@ -190,7 +193,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendLine("Ranah Kultivasi — Laporan Diagnostik")
             appendLine("Versi: v${s.appVersion}")
             appendLine("Repo Update: ${s.updateRepo}")
-            appendLine("Ranah Terindeks: ${s.indexedRealmCount} (${s.customRealmCount} kustom)")
+            appendLine("Ranah Terindeks: ${s.indexedRealmCount} (${s.customSeriesCount} komik kustom)")
             appendLine("Penanda Progres: ${s.progressBySeries.size} judul")
             appendLine("Riwayat Pencarian: ${s.searchHistory.size} item")
             appendLine("Cache APK: ${formatBytes(s.updateCacheBytes)}")
@@ -205,21 +208,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(searchSeriesFilterId = seriesId) }
     }
 
-    fun setAddRealmOpen(open: Boolean) {
+    fun setAddSeriesOpen(open: Boolean) {
         _uiState.update {
             it.copy(
-                isAddRealmOpen = open,
-                editingRealm = if (!open) null else it.editingRealm
+                isAddSeriesOpen = open,
+                editingSeries = if (!open) null else it.editingSeries
             )
         }
     }
 
-    fun startEditingCustomRealm(realm: CultivationRealm) {
+    fun startEditingSeries(series: ManhuaSeries) {
+        if (!series.isCustom) return
         _uiState.update {
             it.copy(
                 detailSheetRealm = null,
-                editingRealm = realm,
-                isAddRealmOpen = true
+                editingSeries = series,
+                isAddSeriesOpen = true
             )
         }
     }
@@ -297,141 +301,103 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addCustomRealm(
-        seriesId: String,
-        insertIndex: Int,
-        nama: String,
-        han: String,
-        kelompok: String,
-        tahap: String,
-        aliasCsv: String,
-        ciri: String,
-        catatan: String
+    fun saveCustomSeries(
+        existingId: String?,
+        judul: String,
+        judulAsli: String,
+        warna: String,
+        status: String,
+        catatanStatus: String,
+        sumberLines: String,
+        realmDrafts: List<SeriesRealmDraft>
     ) {
-        val cleanName = nama.trim().ifEmpty {
-            han.trim().ifEmpty {
-                kelompok.trim().ifEmpty { "Ranah Tanpa Nama" }
-            }
+        val isEditing = existingId != null && customSeriesList.any { it.id == existingId }
+        val seriesId = if (isEditing) existingId!! else "custom_series_${UUID.randomUUID()}"
+        val cleanTitle = judul.trim().ifEmpty {
+            judulAsli.trim().ifEmpty { "Komik Tanpa Nama" }
         }
+        val sources = sumberLines.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val realms = realmDrafts.map { it.toRealm(seriesId) }
 
-        val aliases = aliasCsv
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-
-        val newRealm = CultivationRealm(
-            id = "custom_${UUID.randomUUID()}",
-            nama = cleanName,
-            han = han.trim(),
-            kelompok = kelompok.trim(),
-            tahap = tahap.trim(),
-            alias = aliases,
-            ciri = ciri.trim(),
-            catatan = catatan.trim(),
+        val newSeries = ManhuaSeries(
+            id = seriesId,
+            judul = cleanTitle,
+            judulAsli = judulAsli.trim(),
+            warna = warna.ifBlank { "#2B7A4B" },
+            status = if (status == "lengkap") "lengkap" else "belum",
+            catatanStatus = catatanStatus.trim(),
+            sumber = sources,
+            ranah = realms,
             isCustom = true
         )
-        val record = CustomRealmRecord(
-            seriesId = seriesId,
-            insertIndex = insertIndex,
-            realm = newRealm
-        )
 
         viewModelScope.launch {
-            customRecords = customRecords + record
-            repository.saveCustomRecords(customRecords)
-            val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
+            customSeriesList = if (isEditing) {
+                customSeriesList.map { if (it.id == seriesId) newSeries else it }
+            } else {
+                customSeriesList + newSeries
+            }
+            repository.saveCustomSeries(customSeriesList)
+            val merged = withContext(Dispatchers.Default) {
+                repository.combineSeries(baseSeries, legacyRecords, customSeriesList)
+            }
             rebuildSearchIndex(merged)
-            val targetSeriesIndex = merged.indexOfFirst { it.id == seriesId }.coerceAtLeast(0)
+            val targetIdx = merged.indexOfFirst { it.id == seriesId }.coerceAtLeast(0)
             _uiState.update { state ->
+                val updatedSettings = if (state.settings.ingatJudulTerakhir) {
+                    state.settings.copy(judulTerakhirId = seriesId).also { settingsStore.save(it) }
+                } else {
+                    state.settings
+                }
                 state.copy(
                     loadState = SeriesLoadState.Success(merged),
-                    customRealmCount = customRecords.size,
-                    activeSeriesIndex = targetSeriesIndex,
+                    customSeriesCount = customSeriesList.size,
+                    activeSeriesIndex = targetIdx,
                     activeTab = AppTab.JELAJAH,
-                    isAddRealmOpen = false,
-                    editingRealm = null,
-                    expandedRealms = state.expandedRealms + newRealm.id,
-                    highlightedRealmId = newRealm.id,
-                    scrollToRealmId = newRealm.id,
-                    message = UiMessage(text = "Ranah \"${newRealm.nama}\" ditambahkan")
-                )
-            }
-            delay(2000)
-            _uiState.update { state ->
-                if (state.highlightedRealmId == newRealm.id) state.copy(highlightedRealmId = null) else state
-            }
-        }
-    }
-
-    fun updateCustomRealm(
-        realmId: String,
-        nama: String,
-        han: String,
-        kelompok: String,
-        tahap: String,
-        aliasCsv: String,
-        ciri: String,
-        catatan: String
-    ) {
-        val existing = customRecords.firstOrNull { it.realm.id == realmId } ?: return
-        val cleanName = nama.trim().ifEmpty {
-            han.trim().ifEmpty {
-                kelompok.trim().ifEmpty { "Ranah Tanpa Nama" }
-            }
-        }
-        val aliases = aliasCsv
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-
-        val updatedRealm = existing.realm.copy(
-            nama = cleanName,
-            han = han.trim(),
-            kelompok = kelompok.trim(),
-            tahap = tahap.trim(),
-            alias = aliases,
-            ciri = ciri.trim(),
-            catatan = catatan.trim()
-        )
-        viewModelScope.launch {
-            customRecords = customRecords.map {
-                if (it.realm.id == realmId) it.copy(realm = updatedRealm) else it
-            }
-            repository.saveCustomRecords(customRecords)
-            val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
-            rebuildSearchIndex(merged)
-            _uiState.update { state ->
-                state.copy(
-                    loadState = SeriesLoadState.Success(merged),
-                    isAddRealmOpen = false,
-                    editingRealm = null,
-                    highlightedRealmId = realmId,
-                    message = UiMessage(text = "Ranah \"${updatedRealm.nama}\" diperbarui")
-                )
-            }
-            delay(1800)
-            _uiState.update { state ->
-                if (state.highlightedRealmId == realmId) state.copy(highlightedRealmId = null) else state
-            }
-        }
-    }
-
-    fun deleteCustomRealm(realmId: String) {
-        val target = customRecords.firstOrNull { it.realm.id == realmId } ?: return
-        lastDeletedRecord = target
-        viewModelScope.launch {
-            customRecords = customRecords.filterNot { it.realm.id == realmId }
-            repository.saveCustomRecords(customRecords)
-            val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
-            rebuildSearchIndex(merged)
-            _uiState.update { state ->
-                state.copy(
-                    loadState = SeriesLoadState.Success(merged),
-                    customRealmCount = customRecords.size,
-                    detailSheetRealm = null,
-                    expandedRealms = state.expandedRealms - realmId,
+                    settings = updatedSettings,
+                    isAddSeriesOpen = false,
+                    editingSeries = null,
+                    scrollToRealmId = null,
                     message = UiMessage(
-                        text = "Ranah \"${target.realm.nama}\" dihapus",
+                        text = if (isEditing) {
+                            "Daftar komik \"${newSeries.judul}\" diperbarui"
+                        } else {
+                            "Daftar komik \"${newSeries.judul}\" ditambahkan (${realms.size} ranah)"
+                        }
+                    )
+                )
+            }
+        }
+    }
+
+    fun deleteCustomSeries(seriesId: String) {
+        val target = customSeriesList.firstOrNull { it.id == seriesId } ?: return
+        val savedProgress = _uiState.value.progressBySeries[seriesId]
+        lastDeletedSeries = target to savedProgress
+
+        viewModelScope.launch {
+            customSeriesList = customSeriesList.filterNot { it.id == seriesId }
+            repository.saveCustomSeries(customSeriesList)
+            if (savedProgress != null) {
+                progressStore.setProgress(seriesId, null)
+            }
+            val merged = withContext(Dispatchers.Default) {
+                repository.combineSeries(baseSeries, legacyRecords, customSeriesList)
+            }
+            rebuildSearchIndex(merged)
+            _uiState.update { state ->
+                val nextProgress = state.progressBySeries.toMutableMap().apply { remove(seriesId) }
+                val nextFilter = if (state.searchSeriesFilterId == seriesId) null else state.searchSeriesFilterId
+                val nextIdx = state.activeSeriesIndex.coerceIn(0, (merged.size - 1).coerceAtLeast(0))
+                state.copy(
+                    loadState = SeriesLoadState.Success(merged),
+                    customSeriesCount = customSeriesList.size,
+                    activeSeriesIndex = nextIdx,
+                    searchSeriesFilterId = nextFilter,
+                    progressBySeries = nextProgress,
+                    detailSheetRealm = null,
+                    message = UiMessage(
+                        text = "Daftar komik \"${target.judul}\" dihapus",
                         showUndoDelete = true
                     )
                 )
@@ -439,26 +405,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun undoDeleteCustomRealm() {
-        val record = lastDeletedRecord ?: return
-        lastDeletedRecord = null
+    fun undoDeleteCustomSeries() {
+        val (series, savedProgress) = lastDeletedSeries ?: return
+        lastDeletedSeries = null
         viewModelScope.launch {
-            customRecords = customRecords + record
-            repository.saveCustomRecords(customRecords)
-            val merged = repository.mergeSeriesWithCustom(baseSeries, customRecords)
+            customSeriesList = customSeriesList + series
+            repository.saveCustomSeries(customSeriesList)
+            if (savedProgress != null) {
+                progressStore.setProgress(series.id, savedProgress)
+            }
+            val merged = withContext(Dispatchers.Default) {
+                repository.combineSeries(baseSeries, legacyRecords, customSeriesList)
+            }
+            rebuildSearchIndex(merged)
+            val targetIdx = merged.indexOfFirst { it.id == series.id }.coerceAtLeast(0)
+            _uiState.update { state ->
+                val nextProgress = state.progressBySeries.toMutableMap().apply {
+                    if (savedProgress != null) put(series.id, savedProgress)
+                }
+                state.copy(
+                    loadState = SeriesLoadState.Success(merged),
+                    customSeriesCount = customSeriesList.size,
+                    activeSeriesIndex = targetIdx,
+                    progressBySeries = nextProgress,
+                    message = UiMessage(text = "Daftar komik \"${series.judul}\" dipulihkan")
+                )
+            }
+        }
+    }
+
+    fun deleteLegacyCustomRealm(realmId: String) {
+        val target = legacyRecords.firstOrNull { it.realm.id == realmId } ?: return
+        viewModelScope.launch {
+            legacyRecords = legacyRecords.filterNot { it.realm.id == realmId }
+            repository.saveLegacyCustomRecords(legacyRecords)
+            val merged = withContext(Dispatchers.Default) {
+                repository.combineSeries(baseSeries, legacyRecords, customSeriesList)
+            }
             rebuildSearchIndex(merged)
             _uiState.update { state ->
                 state.copy(
                     loadState = SeriesLoadState.Success(merged),
-                    customRealmCount = customRecords.size,
-                    expandedRealms = state.expandedRealms + record.realm.id,
-                    highlightedRealmId = record.realm.id,
-                    message = UiMessage(text = "Ranah \"${record.realm.nama}\" dipulihkan")
+                    detailSheetRealm = null,
+                    expandedRealms = state.expandedRealms - realmId,
+                    message = UiMessage(text = "Ranah lama \"${target.realm.nama}\" dihapus")
                 )
-            }
-            delay(1800)
-            _uiState.update { state ->
-                if (state.highlightedRealmId == record.realm.id) state.copy(highlightedRealmId = null) else state
             }
         }
     }
@@ -546,33 +537,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportCustomRealmsJson(): String {
-        return repository.encodeRecordsToJson(customRecords, pretty = true)
+    fun exportCustomSeriesJson(): String {
+        return repository.encodeSeriesToJson(customSeriesList, pretty = true)
     }
 
-    fun importCustomRealmsJson(rawJson: String) {
-        val parsed = repository.parseRecordsFromJson(rawJson)
+    fun importCustomSeriesJson(rawJson: String) {
+        val parsed = repository.parseCustomSeriesFromJson(rawJson)
         parsed.fold(
             onSuccess = { incoming ->
                 viewModelScope.launch {
-                    val existingIds = customRecords.map { it.realm.id }.toSet()
-                    val newOnes = incoming.filterNot { it.realm.id in existingIds }
-                    val mergedRecords = customRecords + newOnes
-                    customRecords = mergedRecords
-                    repository.saveCustomRecords(customRecords)
+                    val existingIds = customSeriesList.map { it.id }.toSet()
+                    val newOnes = incoming.filterNot { it.id in existingIds }
+                    customSeriesList = customSeriesList + newOnes
+                    repository.saveCustomSeries(customSeriesList)
                     val mergedSeries = withContext(Dispatchers.Default) {
-                        repository.mergeSeriesWithCustom(baseSeries, customRecords)
+                        repository.combineSeries(baseSeries, legacyRecords, customSeriesList)
                     }
                     rebuildSearchIndex(mergedSeries)
                     _uiState.update {
                         it.copy(
                             loadState = SeriesLoadState.Success(mergedSeries),
-                            customRealmCount = customRecords.size,
+                            customSeriesCount = customSeriesList.size,
                             message = UiMessage(
                                 text = if (newOnes.isEmpty()) {
-                                    "Semua ranah di JSON sudah ada."
+                                    "Semua daftar komik di JSON sudah ada."
                                 } else {
-                                    "${newOnes.size} ranah kustom berhasil diimpor."
+                                    "${newOnes.size} daftar komik kustom berhasil diimpor."
                                 }
                             )
                         )
@@ -580,7 +570,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             },
             onFailure = { err ->
-                showMessage(err.message ?: "Gagal mengimpor JSON ranah kustom.")
+                showMessage(err.message ?: "Gagal mengimpor JSON daftar komik.")
             }
         )
     }

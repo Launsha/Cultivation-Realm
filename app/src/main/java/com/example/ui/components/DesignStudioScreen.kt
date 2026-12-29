@@ -99,7 +99,7 @@ fun DesignStudioScreen(
     appVersion: String,
     updateRepo: String,
     updateState: UpdateState,
-    customRealmCount: Int = 0,
+    customSeriesCount: Int = 0,
     indexedRealmCount: Int = 0,
     progressCount: Int = 0,
     searchHistoryCount: Int = 0,
@@ -650,7 +650,7 @@ fun DesignStudioScreen(
                         }
 
                         HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
-                        StudioLabel("Data Ranah Kustom ($customRealmCount ranah)")
+                        StudioLabel("Daftar Komik Kustom ($customSeriesCount komik)")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -660,10 +660,10 @@ fun DesignStudioScreen(
                                     val json = onExportCustomJson()
                                     clipboard.setText(AnnotatedString(json))
                                     onShowMessage(
-                                        if (customRealmCount == 0) {
-                                            "Belum ada ranah kustom untuk diekspor."
+                                        if (customSeriesCount == 0) {
+                                            "Belum ada daftar komik kustom untuk diekspor."
                                         } else {
-                                            "JSON ranah kustom disalin ke papan klip."
+                                            "JSON daftar komik kustom disalin ke papan klip."
                                         }
                                     )
                                 },
@@ -1006,11 +1006,11 @@ fun DesignStudioScreen(
             containerColor = palette.surf,
             titleContentColor = palette.ink,
             textContentColor = palette.redup,
-            title = { Text("Impor Ranah Kustom (JSON)") },
+            title = { Text("Impor Daftar Komik Kustom (JSON)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Tempel teks JSON hasil fitur Ekspor untuk memulihkan ranah kustommu.",
+                        text = "Tempel teks JSON hasil fitur Ekspor untuk memulihkan daftar komik kustommu.",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.redup
                     )

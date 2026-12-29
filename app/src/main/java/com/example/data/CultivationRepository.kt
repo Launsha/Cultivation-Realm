@@ -9,7 +9,10 @@ import java.io.File
 import java.util.UUID
 
 class CultivationRepository(private val context: Context) {
-    private val customFile: File
+    private val customSeriesFile: File
+        get() = File(context.filesDir, "custom_series.json")
+
+    private val legacyCustomRealmsFile: File
         get() = File(context.filesDir, "custom_realms.json")
 
     suspend fun loadBaseSeries(): List<ManhuaSeries> = withContext(Dispatchers.IO) {
@@ -20,15 +23,99 @@ class CultivationRepository(private val context: Context) {
         for (i in 0 until fileArray.length()) {
             val fileName = fileArray.getString(i)
             val jsonText = context.assets.open(fileName).bufferedReader().use { it.readText() }
-            result.add(parseSeries(JSONObject(jsonText)))
+            result.add(parseSeries(JSONObject(jsonText), isCustom = false))
         }
         result
     }
 
-    suspend fun loadCustomRecords(): List<CustomRealmRecord> = withContext(Dispatchers.IO) {
-        if (!customFile.exists()) return@withContext emptyList()
+    suspend fun loadCustomSeries(): List<ManhuaSeries> = withContext(Dispatchers.IO) {
+        if (!customSeriesFile.exists()) return@withContext emptyList()
         try {
-            val text = customFile.readText()
+            val text = customSeriesFile.readText()
+            val arr = JSONArray(text)
+            val list = mutableListOf<ManhuaSeries>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                list.add(parseSeries(obj, isCustom = true))
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun saveCustomSeries(seriesList: List<ManhuaSeries>) = withContext(Dispatchers.IO) {
+        customSeriesFile.writeText(encodeSeriesToJson(seriesList, pretty = false))
+    }
+
+    fun encodeSeriesToJson(seriesList: List<ManhuaSeries>, pretty: Boolean = true): String {
+        val arr = JSONArray()
+        seriesList.forEach { series ->
+            val sumberArr = JSONArray()
+            series.sumber.forEach { sumberArr.put(it) }
+
+            val ranahArr = JSONArray()
+            series.ranah.forEach { realm ->
+                val aliasArr = JSONArray()
+                realm.alias.forEach { aliasArr.put(it) }
+                val rObj = JSONObject().apply {
+                    put("id", realm.id)
+                    put("nama", realm.nama)
+                    put("han", realm.han)
+                    put("kelompok", realm.kelompok)
+                    put("tahap", realm.tahap)
+                    put("alias", aliasArr)
+                    put("ciri", realm.ciri)
+                    put("catatan", realm.catatan)
+                }
+                ranahArr.put(rObj)
+            }
+
+            val obj = JSONObject().apply {
+                put("id", series.id)
+                put("judul", series.judul)
+                put("judulAsli", series.judulAsli)
+                put("warna", series.warna)
+                put("status", series.status)
+                put("catatanStatus", series.catatanStatus)
+                put("sumber", sumberArr)
+                put("ranah", ranahArr)
+                put("isCustom", true)
+            }
+            arr.put(obj)
+        }
+        return if (pretty) arr.toString(2) else arr.toString()
+    }
+
+    fun parseCustomSeriesFromJson(rawJson: String): Result<List<ManhuaSeries>> {
+        return try {
+            val trimmed = rawJson.trim()
+            if (trimmed.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Teks JSON masih kosong."))
+            }
+            val arr = JSONArray(trimmed)
+            val parsed = mutableListOf<ManhuaSeries>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (!obj.has("judul") && !obj.has("ranah")) continue
+                parsed.add(parseSeries(obj, isCustom = true))
+            }
+            if (parsed.isEmpty()) {
+                Result.failure(
+                    IllegalArgumentException("Tidak ada daftar komik kustom yang valid di JSON.")
+                )
+            } else {
+                Result.success(parsed)
+            }
+        } catch (_: Exception) {
+            Result.failure(IllegalArgumentException("Format JSON tidak valid. Pastikan hasil ekspor lengkap."))
+        }
+    }
+
+    suspend fun loadLegacyCustomRecords(): List<CustomRealmRecord> = withContext(Dispatchers.IO) {
+        if (!legacyCustomRealmsFile.exists()) return@withContext emptyList()
+        try {
+            val text = legacyCustomRealmsFile.readText()
             val arr = JSONArray(text)
             val records = mutableListOf<CustomRealmRecord>()
             for (i in 0 until arr.length()) {
@@ -65,11 +152,7 @@ class CultivationRepository(private val context: Context) {
         }
     }
 
-    suspend fun saveCustomRecords(records: List<CustomRealmRecord>) = withContext(Dispatchers.IO) {
-        customFile.writeText(encodeRecordsToJson(records, pretty = false))
-    }
-
-    fun encodeRecordsToJson(records: List<CustomRealmRecord>, pretty: Boolean = true): String {
+    suspend fun saveLegacyCustomRecords(records: List<CustomRealmRecord>) = withContext(Dispatchers.IO) {
         val arr = JSONArray()
         records.forEach { rec ->
             val aliasArr = JSONArray()
@@ -91,68 +174,16 @@ class CultivationRepository(private val context: Context) {
             }
             arr.put(obj)
         }
-        return if (pretty) arr.toString(2) else arr.toString()
+        legacyCustomRealmsFile.writeText(arr.toString())
     }
 
-    fun parseRecordsFromJson(rawJson: String): Result<List<CustomRealmRecord>> {
-        return try {
-            val trimmed = rawJson.trim()
-            if (trimmed.isEmpty()) {
-                return Result.failure(IllegalArgumentException("Teks JSON masih kosong."))
-            }
-            val arr = JSONArray(trimmed)
-            val parsed = mutableListOf<CustomRealmRecord>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                val seriesId = obj.optString("seriesId", "").trim()
-                if (seriesId.isEmpty()) continue
-                val realmObj = obj.getJSONObject("realm")
-                val aliasList = mutableListOf<String>()
-                val aliasArr = realmObj.optJSONArray("alias")
-                if (aliasArr != null) {
-                    for (j in 0 until aliasArr.length()) {
-                        val a = aliasArr.optString(j, "").trim()
-                        if (a.isNotEmpty()) aliasList.add(a)
-                    }
-                }
-                val rawName = realmObj.optString("nama", "").trim()
-                val rawHan = realmObj.optString("han", "").trim()
-                val rawGroup = realmObj.optString("kelompok", "").trim()
-                val safeName = rawName.ifEmpty { rawHan.ifEmpty { rawGroup.ifEmpty { "Ranah Tanpa Nama" } } }
-                parsed.add(
-                    CustomRealmRecord(
-                        seriesId = seriesId,
-                        insertIndex = obj.optInt("insertIndex", -1),
-                        realm = CultivationRealm(
-                            id = realmObj.optString("id", "").ifBlank { "custom_${UUID.randomUUID()}" },
-                            nama = safeName,
-                            han = rawHan,
-                            kelompok = rawGroup,
-                            tahap = realmObj.optString("tahap", "").trim(),
-                            alias = aliasList,
-                            ciri = realmObj.optString("ciri", "").trim(),
-                            catatan = realmObj.optString("catatan", "").trim(),
-                            isCustom = true
-                        )
-                    )
-                )
-            }
-            if (parsed.isEmpty()) {
-                Result.failure(IllegalArgumentException("Tidak ada data ranah kustom yang valid di JSON."))
-            } else {
-                Result.success(parsed)
-            }
-        } catch (_: Exception) {
-            Result.failure(IllegalArgumentException("Format JSON tidak valid. Pastikan hasil ekspor lengkap."))
-        }
-    }
-
-    fun mergeSeriesWithCustom(
+    fun combineSeries(
         baseSeries: List<ManhuaSeries>,
-        customRecords: List<CustomRealmRecord>
+        legacyRecords: List<CustomRealmRecord>,
+        customSeries: List<ManhuaSeries>
     ): List<ManhuaSeries> {
-        return baseSeries.map { series ->
-            val matching = customRecords.filter { it.seriesId == series.id }
+        val mergedBase = baseSeries.map { series ->
+            val matching = legacyRecords.filter { it.seriesId == series.id }
             if (matching.isEmpty()) {
                 series
             } else {
@@ -167,15 +198,20 @@ class CultivationRepository(private val context: Context) {
                 series.copy(ranah = merged)
             }
         }
+        return mergedBase + customSeries
     }
 
-    private fun parseSeries(obj: JSONObject): ManhuaSeries {
-        val seriesId = obj.optString("id", "")
+    private fun parseSeries(obj: JSONObject, isCustom: Boolean): ManhuaSeries {
+        val rawId = obj.optString("id", "").trim()
+        val seriesId = rawId.ifEmpty {
+            if (isCustom) "custom_series_${UUID.randomUUID()}" else UUID.randomUUID().toString()
+        }
         val sumberList = mutableListOf<String>()
         val sumberArr = obj.optJSONArray("sumber")
         if (sumberArr != null) {
             for (i in 0 until sumberArr.length()) {
-                sumberList.add(sumberArr.getString(i))
+                val src = sumberArr.optString(i, "").trim()
+                if (src.isNotEmpty()) sumberList.add(src)
             }
         }
 
@@ -183,39 +219,60 @@ class CultivationRepository(private val context: Context) {
         val ranahArr = obj.optJSONArray("ranah")
         if (ranahArr != null) {
             for (i in 0 until ranahArr.length()) {
-                val rObj = ranahArr.getJSONObject(i)
+                val rObj = ranahArr.optJSONObject(i) ?: continue
                 val aliasList = mutableListOf<String>()
                 val aliasArr = rObj.optJSONArray("alias")
                 if (aliasArr != null) {
                     for (j in 0 until aliasArr.length()) {
-                        aliasList.add(aliasArr.getString(j))
+                        val a = aliasArr.optString(j, "").trim()
+                        if (a.isNotEmpty()) aliasList.add(a)
                     }
+                }
+                val rawName = rObj.optString("nama", "").trim()
+                val rawHan = rObj.optString("han", "").trim()
+                val rawGroup = rObj.optString("kelompok", "").trim()
+                val safeName = if (isCustom) {
+                    rawName.ifEmpty { rawHan.ifEmpty { rawGroup.ifEmpty { "Ranah Tanpa Nama" } } }
+                } else {
+                    rawName
+                }
+                val realmId = rObj.optString("id", "").trim().ifEmpty {
+                    if (isCustom) "${seriesId}_r_${UUID.randomUUID()}" else "${seriesId}_base_$i"
                 }
                 ranahList.add(
                     CultivationRealm(
-                        id = "${seriesId}_base_$i",
-                        nama = rObj.optString("nama", ""),
-                        han = rObj.optString("han", ""),
-                        kelompok = rObj.optString("kelompok", ""),
-                        tahap = rObj.optString("tahap", ""),
+                        id = realmId,
+                        nama = safeName,
+                        han = rawHan,
+                        kelompok = rawGroup,
+                        tahap = rObj.optString("tahap", "").trim(),
                         alias = aliasList,
-                        ciri = rObj.optString("ciri", ""),
-                        catatan = rObj.optString("catatan", ""),
+                        ciri = rObj.optString("ciri", "").trim(),
+                        catatan = rObj.optString("catatan", "").trim(),
                         isCustom = false
                     )
                 )
             }
         }
 
+        val rawTitle = obj.optString("judul", "").trim()
+        val rawOriginal = obj.optString("judulAsli", "").trim()
+        val safeTitle = if (isCustom) {
+            rawTitle.ifEmpty { rawOriginal.ifEmpty { "Komik Tanpa Nama" } }
+        } else {
+            rawTitle
+        }
+
         return ManhuaSeries(
             id = seriesId,
-            judul = obj.optString("judul", ""),
-            judulAsli = obj.optString("judulAsli", ""),
-            warna = obj.optString("warna", "#3d4fb8"),
-            status = obj.optString("status", ""),
+            judul = safeTitle,
+            judulAsli = rawOriginal,
+            warna = obj.optString("warna", "#3d4fb8").ifBlank { "#3d4fb8" },
+            status = obj.optString("status", if (isCustom) "belum" else ""),
             catatanStatus = obj.optString("catatanStatus", ""),
             sumber = sumberList,
-            ranah = ranahList
+            ranah = ranahList,
+            isCustom = isCustom
         )
     }
 }

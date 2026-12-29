@@ -80,7 +80,12 @@ fun SearchScreen(
         query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     }
     val totalRealms = remember(seriesList) { seriesList.sumOf { it.ranah.size } }
-    val customCount = remember(seriesList) { seriesList.sumOf { s -> s.ranah.count { it.isCustom } } }
+    val customSeriesCount = remember(seriesList) { seriesList.count { it.isCustom } }
+    val customRealmCount = remember(seriesList) {
+        seriesList.sumOf { series ->
+            if (series.isCustom) series.ranah.size else series.ranah.count { it.isCustom }
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -312,7 +317,7 @@ fun SearchScreen(
                                 color = palette.ink
                             )
                             Text(
-                                text = "Manhua tersedia",
+                                text = if (customSeriesCount > 0) "Termasuk $customSeriesCount komik kustom" else "Manhua tersedia",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.redup
                             )
@@ -331,7 +336,7 @@ fun SearchScreen(
                                 color = palette.ink
                             )
                             Text(
-                                text = if (customCount > 0) "Termasuk $customCount kustom" else "Semua data asli",
+                                text = if (customRealmCount > 0) "Termasuk $customRealmCount kustom" else "Semua data asli",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.redup
                             )

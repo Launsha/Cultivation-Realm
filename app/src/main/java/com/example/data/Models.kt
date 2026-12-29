@@ -28,7 +28,8 @@ data class ManhuaSeries(
     val status: String,
     val catatanStatus: String,
     val sumber: List<String>,
-    val ranah: List<CultivationRealm>
+    val ranah: List<CultivationRealm>,
+    val isCustom: Boolean = false
 )
 
 data class SearchMatch(

@@ -210,7 +210,7 @@ fun RealmDetailSheet(
                     Text("Salin")
                 }
 
-                if (realm.isCustom && onEditCustom != null) {
+                if (onEditCustom != null) {
                     OutlinedButton(
                         onClick = onEditCustom,
                         border = BorderStroke(1.5.dp, palette.garis),
@@ -225,7 +225,7 @@ fun RealmDetailSheet(
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp)
                         )
-                        Text("Edit")
+                        Text(if (series.isCustom) "Edit Komik" else "Edit")
                     }
                 }
 

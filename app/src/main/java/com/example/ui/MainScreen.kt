@@ -39,13 +39,18 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -83,7 +88,7 @@ import com.example.data.CultivationRealm
 import com.example.data.DisplaySettings
 import com.example.data.LayoutMode
 import com.example.data.ManhuaSeries
-import com.example.ui.components.AddRealmSheet
+import com.example.ui.components.AddSeriesSheet
 import com.example.ui.components.DesignStudioScreen
 import com.example.ui.components.RealmCapsuleChip
 import com.example.ui.components.RealmCardItem
@@ -127,7 +132,7 @@ fun MainScreen(viewModel: MainViewModel) {
         }
     }
 
-    // Show feedback snackbars (with optional Undo for deleted custom realms)
+    // Show feedback snackbars (with optional Undo for deleted custom comics)
     LaunchedEffect(state.message?.id) {
         val msg = state.message ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
@@ -136,7 +141,7 @@ fun MainScreen(viewModel: MainViewModel) {
             duration = if (msg.showUndoDelete) SnackbarDuration.Long else SnackbarDuration.Short
         )
         if (result == SnackbarResult.ActionPerformed && msg.showUndoDelete) {
-            viewModel.undoDeleteCustomRealm()
+            viewModel.undoDeleteCustomSeries()
         }
         viewModel.consumeMessage()
     }
@@ -209,19 +214,19 @@ fun MainScreen(viewModel: MainViewModel) {
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            if (state.activeTab == AppTab.JELAJAH && seriesList.isNotEmpty()) {
+            if (state.activeTab == AppTab.JELAJAH) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         if (settings.haptikAktif) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
-                        viewModel.setAddRealmOpen(true)
+                        viewModel.setAddSeriesOpen(true)
                     },
                     containerColor = activeAccent,
                     contentColor = contrastTextFor(activeAccent),
                     shape = CircleShape,
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
-                    modifier = Modifier.testTag("add_realm_fab")
+                    modifier = Modifier.testTag("add_series_fab")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Add,
@@ -230,7 +235,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Ranah",
+                        text = "Komik",
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -370,7 +375,13 @@ fun MainScreen(viewModel: MainViewModel) {
                                         seriesAccent = activeAccent,
                                         showArtwork = settings.tampilBanner,
                                         cornerRadiusDp = settings.sudut.radiusDp,
-                                        markedRealmIndex = markedIdx
+                                        markedRealmIndex = markedIdx,
+                                        onEditCustomSeries = if (activeSeries.isCustom) {
+                                            { viewModel.startEditingSeries(activeSeries) }
+                                        } else null,
+                                        onDeleteCustomSeries = if (activeSeries.isCustom) {
+                                            { viewModel.deleteCustomSeries(activeSeries.id) }
+                                        } else null
                                     )
                                 }
                             }
@@ -463,6 +474,49 @@ fun MainScreen(viewModel: MainViewModel) {
 
                                 is SeriesLoadState.Success -> {
                                     if (activeSeries != null) {
+                                        if (activeSeries.ranah.isEmpty()) {
+                                            item(key = "empty_series_${activeSeries.id}", contentType = "message") {
+                                                Surface(
+                                                    shape = RoundedCornerShape(settings.sudut.radiusDp.coerceAtLeast(10).dp),
+                                                    color = palette.surf,
+                                                    border = BorderStroke(1.dp, palette.garis),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 8.dp)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(18.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "Daftar ranah untuk komik ini masih kosong.",
+                                                            style = MaterialTheme.typography.bodyLarge,
+                                                            color = palette.redup
+                                                        )
+                                                        if (activeSeries.isCustom) {
+                                                            Button(
+                                                                onClick = { viewModel.startEditingSeries(activeSeries) },
+                                                                shape = RoundedCornerShape(settings.sudut.radiusDp.dp),
+                                                                colors = ButtonDefaults.buttonColors(
+                                                                    containerColor = activeAccent,
+                                                                    contentColor = contrastTextFor(activeAccent)
+                                                                ),
+                                                                modifier = Modifier.heightIn(min = 48.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Outlined.Edit,
+                                                                    contentDescription = null,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                                Spacer(modifier = Modifier.width(6.dp))
+                                                                Text("Isi Daftar Ranah")
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                         displayEntries.forEachIndexed { entryIdx, entry ->
                                             when (entry) {
                                                 is DisplayListEntry.GroupHeader -> {
@@ -506,11 +560,9 @@ fun MainScreen(viewModel: MainViewModel) {
                                                             onToggleProgress = {
                                                                 viewModel.toggleProgressRealm(activeSeries.id, entry.realm.id, entry.realm.nama)
                                                             },
-                                                            onEditCustom = if (entry.realm.isCustom) {
-                                                                { viewModel.startEditingCustomRealm(entry.realm) }
-                                                            } else null,
+                                                            onEditCustom = null,
                                                             onDeleteCustom = if (entry.realm.isCustom) {
-                                                                { viewModel.deleteCustomRealm(entry.realm.id) }
+                                                                { viewModel.deleteLegacyCustomRealm(entry.realm.id) }
                                                             } else null
                                                         )
                                                     }
@@ -545,11 +597,9 @@ fun MainScreen(viewModel: MainViewModel) {
                                                                     onToggleProgress = {
                                                                         viewModel.toggleProgressRealm(activeSeries.id, entry.firstRealm.id, entry.firstRealm.nama)
                                                                     },
-                                                                    onEditCustom = if (entry.firstRealm.isCustom) {
-                                                                        { viewModel.startEditingCustomRealm(entry.firstRealm) }
-                                                                    } else null,
+                                                                    onEditCustom = null,
                                                                     onDeleteCustom = if (entry.firstRealm.isCustom) {
-                                                                        { viewModel.deleteCustomRealm(entry.firstRealm.id) }
+                                                                        { viewModel.deleteLegacyCustomRealm(entry.firstRealm.id) }
                                                                     } else null
                                                                 )
                                                             }
@@ -576,11 +626,9 @@ fun MainScreen(viewModel: MainViewModel) {
                                                                         onToggleProgress = {
                                                                             viewModel.toggleProgressRealm(activeSeries.id, entry.secondRealm.id, entry.secondRealm.nama)
                                                                         },
-                                                                        onEditCustom = if (entry.secondRealm.isCustom) {
-                                                                            { viewModel.startEditingCustomRealm(entry.secondRealm) }
-                                                                        } else null,
+                                                                        onEditCustom = null,
                                                                         onDeleteCustom = if (entry.secondRealm.isCustom) {
-                                                                            { viewModel.deleteCustomRealm(entry.secondRealm.id) }
+                                                                            { viewModel.deleteLegacyCustomRealm(entry.secondRealm.id) }
                                                                         } else null
                                                                     )
                                                                 }
@@ -686,7 +734,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         appVersion = state.appVersion,
                         updateRepo = state.updateRepo,
                         updateState = state.updateState,
-                        customRealmCount = state.customRealmCount,
+                        customSeriesCount = state.customSeriesCount,
                         indexedRealmCount = state.indexedRealmCount,
                         progressCount = state.progressBySeries.size,
                         searchHistoryCount = state.searchHistory.size,
@@ -697,8 +745,8 @@ fun MainScreen(viewModel: MainViewModel) {
                         onCheckUpdate = viewModel::checkForAppUpdate,
                         onDownloadUpdate = viewModel::downloadAndInstallUpdate,
                         onInstallUpdate = viewModel::triggerInstallApk,
-                        onExportCustomJson = viewModel::exportCustomRealmsJson,
-                        onImportCustomJson = viewModel::importCustomRealmsJson,
+                        onExportCustomJson = viewModel::exportCustomSeriesJson,
+                        onImportCustomJson = viewModel::importCustomSeriesJson,
                         onClearUpdateCache = viewModel::clearUpdateCache,
                         onClearSearchHistory = viewModel::clearSearchHistory,
                         onResetProgress = viewModel::resetAllProgress,
@@ -712,15 +760,12 @@ fun MainScreen(viewModel: MainViewModel) {
         }
     }
 
-    if (state.isAddRealmOpen && seriesList.isNotEmpty()) {
-        AddRealmSheet(
-            seriesList = seriesList,
-            initialSeriesIndex = activeIndex,
+    if (state.isAddSeriesOpen) {
+        AddSeriesSheet(
             settings = settings,
-            editingRealm = state.editingRealm,
-            onDismiss = { viewModel.setAddRealmOpen(false) },
-            onAdd = viewModel::addCustomRealm,
-            onUpdate = viewModel::updateCustomRealm
+            editingSeries = state.editingSeries,
+            onDismiss = { viewModel.setAddSeriesOpen(false) },
+            onSave = viewModel::saveCustomSeries
         )
     }
 
@@ -743,12 +788,12 @@ fun MainScreen(viewModel: MainViewModel) {
                 onToggleProgress = {
                     viewModel.toggleProgressRealm(series.id, realm.id, realm.nama)
                 },
-                onEditCustom = if (realm.isCustom) {
-                    { viewModel.startEditingCustomRealm(realm) }
+                onEditCustom = if (series.isCustom) {
+                    { viewModel.startEditingSeries(series) }
                 } else null,
                 onCopySuccess = { msg -> viewModel.showMessage(msg) },
                 onDeleteCustom = if (realm.isCustom) {
-                    { viewModel.deleteCustomRealm(realm.id) }
+                    { viewModel.deleteLegacyCustomRealm(realm.id) }
                 } else null,
                 onDismiss = viewModel::closeDetailSheet
             )
@@ -762,12 +807,13 @@ private fun SeriesHeroCard(
     seriesAccent: Color,
     showArtwork: Boolean,
     cornerRadiusDp: Int,
-    markedRealmIndex: Int = -1
+    markedRealmIndex: Int = -1,
+    onEditCustomSeries: (() -> Unit)? = null,
+    onDeleteCustomSeries: (() -> Unit)? = null
 ) {
     val palette = LocalRanahPalette.current
     val shape = RoundedCornerShape(cornerRadiusDp.coerceAtLeast(10).dp)
     val isComplete = series.status == "lengkap"
-    val customCount = remember(series.ranah) { series.ranah.count { it.isCustom } }
     val hasProgress = markedRealmIndex >= 0 && series.ranah.isNotEmpty()
     val progressFraction = if (hasProgress) {
         ((markedRealmIndex + 1).toFloat() / series.ranah.size.toFloat()).coerceIn(0f, 1f)
@@ -843,20 +889,6 @@ private fun SeriesHeroCard(
                                 color = contrastTextFor(seriesAccent)
                             )
                         }
-                        if (customCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.22f))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "+$customCount kustom",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White
-                                )
-                            }
-                        }
                         if (hasProgress) {
                             Box(
                                 modifier = Modifier
@@ -898,7 +930,7 @@ private fun SeriesHeroCard(
                 Box(
                     modifier = Modifier
                         .width(6.dp)
-                        .height(110.dp)
+                        .height(if (series.isCustom) 130.dp else 110.dp)
                         .background(seriesAccent)
                 )
                 Column(
@@ -907,16 +939,105 @@ private fun SeriesHeroCard(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(seriesAccent)
+                                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (isComplete) R.string.status_complete
+                                        else R.string.status_incomplete
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = contrastTextFor(seriesAccent)
+                                )
+                            }
+                            if (series.isCustom) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .border(1.dp, palette.garis, CircleShape)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "Kustom",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.redup
+                                    )
+                                }
+                            }
+                            if (hasProgress) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(palette.surfElevated)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "$progressPct%",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.ink,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        if (series.isCustom) {
+                            Row {
+                                if (onEditCustomSeries != null) {
+                                    IconButton(
+                                        onClick = onEditCustomSeries,
+                                        modifier = Modifier.testTag("edit_custom_series_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = "Edit daftar komik",
+                                            tint = palette.ink,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                if (onDeleteCustomSeries != null) {
+                                    IconButton(
+                                        onClick = onDeleteCustomSeries,
+                                        modifier = Modifier.testTag("delete_custom_series_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Hapus daftar komik",
+                                            tint = palette.redup,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Text(
                         text = series.judul,
                         style = MaterialTheme.typography.headlineSmall,
                         color = palette.ink
                     )
-                    Text(
-                        text = series.judulAsli,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.redup
-                    )
+                    if (series.judulAsli.isNotBlank()) {
+                        Text(
+                            text = series.judulAsli,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.redup
+                        )
+                    }
                     if (series.catatanStatus.isNotBlank()) {
                         Text(
                             text = series.catatanStatus,
