@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.BugReport
@@ -72,9 +72,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AccentSource
 import com.example.data.CardStyle
+import com.example.data.ContentWidthMode
 import com.example.data.CornerMode
 import com.example.data.CultivationRealm
-import com.example.data.ContentWidthMode
 import com.example.data.DensityMode
 import com.example.data.DisplaySettings
 import com.example.data.FontChoice
@@ -123,9 +123,14 @@ fun DesignStudioScreen(
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val cornerShape = RoundedCornerShape(settings.sudut.radiusDp.dp)
+
+    var showOtherDisplay by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var showResetProgressDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
+    var repoDraft by remember(updateRepo) { mutableStateOf(updateRepo) }
 
     val cacheLabel = remember(updateCacheBytes) {
         when {
@@ -145,61 +150,38 @@ fun DesignStudioScreen(
         )
     }
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = palette.ink,
+        unfocusedTextColor = palette.ink,
+        focusedBorderColor = palette.aksen,
+        unfocusedBorderColor = palette.garis,
+        focusedLabelColor = palette.aksen,
+        unfocusedLabelColor = palette.redup,
+        cursorColor = palette.aksen
+    )
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(top = 18.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(top = 16.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Studio Gaya & Tampilan",
+                text = "Pengaturan",
                 style = MaterialTheme.typography.headlineSmall,
                 color = palette.ink
             )
             Text(
-                text = "Kustomisasi palet, tata letak, gaya kartu, tipografi, dan isi yang ditampilkan.",
+                text = "Atur warna, tata letak, huruf, dan pembaruan aplikasi.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.redup
             )
         }
 
-        // Live preview card
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = palette.surfElevated,
-            border = BorderStroke(1.dp, palette.garis),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "PRATINJAU LANGSUNG",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.redup
-                )
-                RealmCardItem(
-                    realm = sampleRealm,
-                    realmIndex = 7,
-                    totalCount = 11,
-                    seriesAccent = if (settings.aksen == AccentSource.JUDUL) previewAccent else palette.aksen,
-                    settings = settings.copy(
-                        tata = if (settings.tata == LayoutMode.KAPSUL) LayoutMode.TANGGA else settings.tata
-                    ),
-                    isExpanded = true,
-                    isHighlighted = false,
-                    maxIndentWidth = 18.dp,
-                    onToggleExpand = {}
-                )
-            }
-        }
-
-        // Theme section
+        // 1. Tema & Palet
         StudioCardSection(title = "Tema & Palet") {
             StudioLabel(stringResource(R.string.settings_mode))
             FlowRow(
@@ -253,9 +235,9 @@ fun DesignStudioScreen(
             }
         }
 
-        // Card Style & Layout Variety section
-        StudioCardSection(title = "Tata Letak & Gaya Kartu") {
-            StudioLabel("Tata letak ranah (6 variasi)")
+        // 2. Tata Letak
+        StudioCardSection(title = "Tata Letak") {
+            StudioLabel("Susunan daftar ranah (6 pilihan)")
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -270,83 +252,10 @@ fun DesignStudioScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            StudioLabel("Gaya permukaan kartu (4 variasi)")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CardStyle.entries.forEach { style ->
-                    SegmentChip(
-                        label = style.label,
-                        selected = settings.gayaKartu == style,
-                        cornerRadiusDp = settings.sudut.radiusDp,
-                        onClick = { onUpdate { it.copy(gayaKartu = style) } },
-                        testTag = "card_style_${style.key}"
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            StudioLabel(stringResource(R.string.settings_density))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                DensityMode.entries.forEach { density ->
-                    SegmentChip(
-                        label = density.label,
-                        selected = settings.rapat == density,
-                        cornerRadiusDp = settings.sudut.radiusDp,
-                        onClick = { onUpdate { it.copy(rapat = density) } },
-                        testTag = "density_${density.key}"
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            StudioLabel(stringResource(R.string.settings_corners))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CornerMode.entries.forEach { corner ->
-                    SegmentChip(
-                        label = corner.label,
-                        selected = settings.sudut == corner,
-                        cornerRadiusDp = settings.sudut.radiusDp,
-                        onClick = { onUpdate { it.copy(sudut = corner) } },
-                        testTag = "corner_${corner.key}"
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            StudioLabel(stringResource(R.string.settings_indent_format, settings.geser))
-            Slider(
-                value = settings.geser.toFloat(),
-                onValueChange = { value ->
-                    val snapped = ((value / 10f).roundToInt() * 10).coerceIn(0, 150)
-                    if (snapped != settings.geser) {
-                        onUpdate { it.copy(geser = snapped) }
-                    }
-                },
-                valueRange = 0f..150f,
-                steps = 14,
-                colors = SliderDefaults.colors(
-                    thumbColor = palette.aksen,
-                    activeTrackColor = palette.aksen,
-                    inactiveTrackColor = palette.garis
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("indent_slider")
-            )
         }
 
-        // Typography section
-        StudioCardSection(title = "Tipografi") {
+        // 3. Huruf & Teks
+        StudioCardSection(title = "Huruf & Teks") {
             StudioLabel(stringResource(R.string.settings_size_format, settings.ukuran))
             Slider(
                 value = settings.ukuran.toFloat(),
@@ -365,10 +274,11 @@ fun DesignStudioScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("font_size_slider")
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             StudioLabel("Jarak antar baris: ${String.format(Locale.US, "%.1f×", settings.jarakBaris / 100f)}")
             Slider(
                 value = settings.jarakBaris.toFloat(),
@@ -387,10 +297,11 @@ fun DesignStudioScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("line_height_slider")
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             StudioLabel(stringResource(R.string.settings_font_family))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -416,384 +327,13 @@ fun DesignStudioScreen(
             )
         }
 
-        // Content visibility toggles
-        StudioCardSection(title = "Isi yang Ditampilkan") {
-            SettingToggleRow(
-                label = "Gambar banner judul",
-                checked = settings.tampilBanner,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilBanner = v) } },
-                testTag = "toggle_banner"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = "Persentase progres di banner",
-                checked = settings.tampilProgres,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilProgres = v) } },
-                testTag = "toggle_progres"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = stringResource(R.string.toggle_number),
-                checked = settings.tampilNomor,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilNomor = v) } },
-                testTag = "toggle_nomor"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = stringResource(R.string.toggle_han),
-                checked = settings.tampilHan,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilHan = v) } },
-                testTag = "toggle_han"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = stringResource(R.string.toggle_stage),
-                checked = settings.tampilTahap,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilTahap = v) } },
-                testTag = "toggle_tahap"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = stringResource(R.string.toggle_alias),
-                checked = settings.tampilAlias,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilAlias = v) } },
-                testTag = "toggle_alias"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = stringResource(R.string.toggle_traits),
-                checked = settings.tampilCiri,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilCiri = v) } },
-                testTag = "toggle_ciri"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = stringResource(R.string.toggle_group),
-                checked = settings.tampilKelompok,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilKelompok = v) } },
-                testTag = "toggle_kelompok"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = stringResource(R.string.toggle_expand_all),
-                checked = settings.bukaSemua,
-                onCheckedChange = { v -> onUpdate { it.copy(bukaSemua = v) } },
-                testTag = "toggle_buka_semua"
-            )
-        }
-
-        // UX & Performance section
-        StudioCardSection(title = "Pengalaman & Performa") {
-            SettingToggleRow(
-                label = "Animasi transisi halus",
-                checked = settings.animasiAktif,
-                onCheckedChange = { v -> onUpdate { it.copy(animasiAktif = v) } },
-                testTag = "toggle_animasi"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = "Umpan balik getar (haptik)",
-                checked = settings.haptikAktif,
-                onCheckedChange = { v -> onUpdate { it.copy(haptikAktif = v) } },
-                testTag = "toggle_haptik"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = "Tampilkan splash screen saat dibuka",
-                checked = settings.tampilSplash,
-                onCheckedChange = { v -> onUpdate { it.copy(tampilSplash = v) } },
-                testTag = "toggle_splash"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = "Biarkan layar tetap menyala",
-                checked = settings.tetapNyala,
-                onCheckedChange = { v -> onUpdate { it.copy(tetapNyala = v) } },
-                testTag = "toggle_keep_screen_on"
-            )
-            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-            SettingToggleRow(
-                label = "Simpan riwayat pencarian",
-                checked = settings.simpanRiwayatCari,
-                onCheckedChange = { v -> onUpdate { it.copy(simpanRiwayatCari = v) } },
-                testTag = "toggle_search_history"
-            )
-        }
-
-        // Collapsible Advanced Settings section
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = palette.surf,
-            border = BorderStroke(1.dp, palette.garis),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Surface(
-                    onClick = { showAdvanced = !showAdvanced },
-                    color = Color.Transparent,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("toggle_advanced_settings")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Pengaturan Lanjutan",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = palette.ink
-                            )
-                            Text(
-                                text = "Startup, cadangkan JSON, cache, dan pemeliharaan",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.redup
-                            )
-                        }
-                        Icon(
-                            imageVector = if (showAdvanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = if (showAdvanced) "Tutup pengaturan lanjutan" else "Buka pengaturan lanjutan",
-                            tint = palette.redup
-                        )
-                    }
-                }
-
-                AnimatedVisibility(visible = showAdvanced) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
-                        StudioLabel("Tab awal saat aplikasi dibuka")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StartupTab.entries.forEach { st ->
-                                SegmentChip(
-                                    label = st.label,
-                                    selected = settings.tabAwal == st,
-                                    cornerRadiusDp = settings.sudut.radiusDp,
-                                    onClick = { onUpdate { it.copy(tabAwal = st) } },
-                                    testTag = "startup_tab_${st.key}"
-                                )
-                            }
-                        }
-
-                        SettingToggleRow(
-                            label = "Ingat judul komik terakhir",
-                            checked = settings.ingatJudulTerakhir,
-                            onCheckedChange = { v -> onUpdate { it.copy(ingatJudulTerakhir = v) } },
-                            testTag = "toggle_remember_series"
-                        )
-                        HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
-                        SettingToggleRow(
-                            label = "Cek pembaruan otomatis saat dibuka",
-                            checked = settings.autoCekUpdate,
-                            onCheckedChange = { v -> onUpdate { it.copy(autoCekUpdate = v) } },
-                            testTag = "toggle_auto_update"
-                        )
-
-                        HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
-                        StudioLabel("Lebar area baca (untuk tablet/layar lebar)")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ContentWidthMode.entries.forEach { w ->
-                                SegmentChip(
-                                    label = w.label,
-                                    selected = settings.lebarKonten == w,
-                                    cornerRadiusDp = settings.sudut.radiusDp,
-                                    onClick = { onUpdate { it.copy(lebarKonten = w) } },
-                                    testTag = "width_mode_${w.key}"
-                                )
-                            }
-                        }
-
-                        StudioLabel("Kecepatan jeda ketik pencarian")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(0 to "Instan", 140 to "Seimbang", 300 to "Hemat daya").forEach { (ms, label) ->
-                                SegmentChip(
-                                    label = label,
-                                    selected = settings.debounceCariMs == ms,
-                                    cornerRadiusDp = settings.sudut.radiusDp,
-                                    onClick = { onUpdate { it.copy(debounceCariMs = ms) } },
-                                    testTag = "debounce_$ms"
-                                )
-                            }
-                        }
-
-                        StudioLabel("Batas hasil pencarian ($indexedRealmCount ranah terindeks)")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(0 to "Semua", 25 to "25 hasil", 50 to "50 hasil").forEach { (limit, label) ->
-                                SegmentChip(
-                                    label = label,
-                                    selected = settings.batasHasilCari == limit,
-                                    cornerRadiusDp = settings.sudut.radiusDp,
-                                    onClick = { onUpdate { it.copy(batasHasilCari = limit) } },
-                                    testTag = "search_limit_$limit"
-                                )
-                            }
-                        }
-
-                        HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
-                        StudioLabel("Daftar Komik Kustom ($customSeriesCount komik)")
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    val json = onExportCustomJson()
-                                    clipboard.setText(AnnotatedString(json))
-                                    onShowMessage(
-                                        if (customSeriesCount == 0) {
-                                            "Belum ada daftar komik kustom untuk diekspor."
-                                        } else {
-                                            "JSON daftar komik kustom disalin ke papan klip."
-                                        }
-                                    )
-                                },
-                                shape = cornerShape,
-                                border = BorderStroke(1.dp, palette.garis),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("export_custom_json_button")
-                            ) {
-                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.ink)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Ekspor", color = palette.ink, style = MaterialTheme.typography.labelLarge)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    importText = ""
-                                    showImportDialog = true
-                                },
-                                shape = cornerShape,
-                                border = BorderStroke(1.dp, palette.garis),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("import_custom_json_button")
-                            ) {
-                                Icon(Icons.Outlined.Upload, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.ink)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Impor", color = palette.ink, style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-
-                        HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
-                        StudioLabel("Pemeliharaan & Diagnostik")
-                        OutlinedButton(
-                            onClick = onClearUpdateCache,
-                            shape = cornerShape,
-                            border = BorderStroke(1.dp, palette.garis),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("clear_cache_button")
-                        ) {
-                            Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Bersihkan Cache APK ($cacheLabel)", color = palette.ink, style = MaterialTheme.typography.labelLarge)
-                        }
-                        OutlinedButton(
-                            onClick = onClearSearchHistory,
-                            shape = cornerShape,
-                            border = BorderStroke(1.dp, palette.garis),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("clear_history_button")
-                        ) {
-                            Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Hapus Riwayat Pencarian ($searchHistoryCount)", color = palette.ink, style = MaterialTheme.typography.labelLarge)
-                        }
-                        OutlinedButton(
-                            onClick = onResetProgress,
-                            shape = cornerShape,
-                            border = BorderStroke(1.dp, palette.garis),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("reset_progress_button")
-                        ) {
-                            Icon(Icons.Outlined.BookmarkRemove, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Reset Penanda Posisi ($progressCount judul)", color = palette.ink, style = MaterialTheme.typography.labelLarge)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val report = onBuildDiagnostics()
-                                if (report.isNotBlank()) {
-                                    clipboard.setText(AnnotatedString(report))
-                                    onShowMessage("Laporan diagnostik disalin ke papan klip.")
-                                }
-                            },
-                            shape = cornerShape,
-                            border = BorderStroke(1.dp, palette.garis),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("copy_diagnostics_button")
-                        ) {
-                            Icon(Icons.Outlined.BugReport, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.ink)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Salin Laporan Diagnostik", color = palette.ink, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
-        }
-
-        // In-App Update section
+        // 4. Pembaruan Aplikasi
         StudioCardSection(title = "Pembaruan Aplikasi") {
-            var repoDraft by remember(updateRepo) { mutableStateOf(updateRepo) }
-            val fieldColors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = palette.ink,
-                unfocusedTextColor = palette.ink,
-                focusedBorderColor = palette.aksen,
-                unfocusedBorderColor = palette.garis,
-                focusedLabelColor = palette.aksen,
-                unfocusedLabelColor = palette.redup,
-                cursorColor = palette.aksen
-            )
-
             Text(
                 text = "Versi terpasang: v$appVersion",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.ink
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
-                value = repoDraft,
-                onValueChange = {
-                    repoDraft = it
-                    onRepoChange(it)
-                },
-                label = { Text("Repositori GitHub (pemilik/nama)") },
-                singleLine = true,
-                shape = cornerShape,
-                colors = fieldColors,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("update_repo_input")
             )
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -831,7 +371,11 @@ fun DesignStudioScreen(
                             color = palette.aksen
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Memeriksa rilis terbaru di GitHub…", style = MaterialTheme.typography.bodyMedium, color = palette.redup)
+                        Text(
+                            text = "Memeriksa versi terbaru…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.redup
+                        )
                     }
                 }
 
@@ -846,7 +390,9 @@ fun DesignStudioScreen(
                         onClick = onCheckUpdate,
                         shape = cornerShape,
                         border = BorderStroke(1.5.dp, palette.garis),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
                         Text("Periksa Lagi", color = palette.ink)
                     }
@@ -888,7 +434,7 @@ fun DesignStudioScreen(
                         }
                     } else {
                         Text(
-                            text = "Rilis ini belum memiliki file APK yang terlampir.",
+                            text = "Rilis ini belum memiliki file APK.",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.redup
                         )
@@ -965,11 +511,487 @@ fun DesignStudioScreen(
                         onClick = onCheckUpdate,
                         shape = cornerShape,
                         border = BorderStroke(1.5.dp, palette.garis),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
                         Text("Coba Lagi", color = palette.ink)
                     }
                 }
+            }
+        }
+
+        // 5. Collapsed section: Tampilan Lainnya
+        CollapsibleSectionCard(
+            title = "Tampilan Lainnya",
+            subtitle = "Gaya kartu, isi ranah, animasi, dan perilaku aplikasi",
+            expanded = showOtherDisplay,
+            onToggle = { showOtherDisplay = !showOtherDisplay },
+            testTag = "toggle_other_display_settings"
+        ) {
+            // Live preview card
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = palette.surfElevated,
+                border = BorderStroke(1.dp, palette.garis),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "CONTOH TAMPILAN",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.redup
+                    )
+                    RealmCardItem(
+                        realm = sampleRealm,
+                        realmIndex = 7,
+                        totalCount = 11,
+                        seriesAccent = if (settings.aksen == AccentSource.JUDUL) previewAccent else palette.aksen,
+                        settings = settings.copy(
+                            tata = if (settings.tata == LayoutMode.KAPSUL) LayoutMode.TANGGA else settings.tata
+                        ),
+                        isExpanded = true,
+                        isHighlighted = false,
+                        maxIndentWidth = 18.dp,
+                        onToggleExpand = {}
+                    )
+                }
+            }
+
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+            StudioLabel("Gaya permukaan kartu (4 pilihan)")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CardStyle.entries.forEach { style ->
+                    SegmentChip(
+                        label = style.label,
+                        selected = settings.gayaKartu == style,
+                        cornerRadiusDp = settings.sudut.radiusDp,
+                        onClick = { onUpdate { it.copy(gayaKartu = style) } },
+                        testTag = "card_style_${style.key}"
+                    )
+                }
+            }
+
+            StudioLabel(stringResource(R.string.settings_density))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DensityMode.entries.forEach { density ->
+                    SegmentChip(
+                        label = density.label,
+                        selected = settings.rapat == density,
+                        cornerRadiusDp = settings.sudut.radiusDp,
+                        onClick = { onUpdate { it.copy(rapat = density) } },
+                        testTag = "density_${density.key}"
+                    )
+                }
+            }
+
+            StudioLabel(stringResource(R.string.settings_corners))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CornerMode.entries.forEach { corner ->
+                    SegmentChip(
+                        label = corner.label,
+                        selected = settings.sudut == corner,
+                        cornerRadiusDp = settings.sudut.radiusDp,
+                        onClick = { onUpdate { it.copy(sudut = corner) } },
+                        testTag = "corner_${corner.key}"
+                    )
+                }
+            }
+
+            StudioLabel(stringResource(R.string.settings_indent_format, settings.geser))
+            Slider(
+                value = settings.geser.toFloat(),
+                onValueChange = { value ->
+                    val snapped = ((value / 10f).roundToInt() * 10).coerceIn(0, 150)
+                    if (snapped != settings.geser) {
+                        onUpdate { it.copy(geser = snapped) }
+                    }
+                },
+                valueRange = 0f..150f,
+                steps = 14,
+                colors = SliderDefaults.colors(
+                    thumbColor = palette.aksen,
+                    activeTrackColor = palette.aksen,
+                    inactiveTrackColor = palette.garis
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("indent_slider")
+            )
+
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+            StudioLabel("Isi yang Ditampilkan")
+            SettingToggleRow(
+                label = "Gambar banner judul",
+                checked = settings.tampilBanner,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilBanner = v) } },
+                testTag = "toggle_banner"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Persentase progres di banner",
+                checked = settings.tampilProgres,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilProgres = v) } },
+                testTag = "toggle_progres"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = stringResource(R.string.toggle_number),
+                checked = settings.tampilNomor,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilNomor = v) } },
+                testTag = "toggle_nomor"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = stringResource(R.string.toggle_han),
+                checked = settings.tampilHan,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilHan = v) } },
+                testTag = "toggle_han"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = stringResource(R.string.toggle_stage),
+                checked = settings.tampilTahap,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilTahap = v) } },
+                testTag = "toggle_tahap"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = stringResource(R.string.toggle_alias),
+                checked = settings.tampilAlias,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilAlias = v) } },
+                testTag = "toggle_alias"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = stringResource(R.string.toggle_traits),
+                checked = settings.tampilCiri,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilCiri = v) } },
+                testTag = "toggle_ciri"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = stringResource(R.string.toggle_group),
+                checked = settings.tampilKelompok,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilKelompok = v) } },
+                testTag = "toggle_kelompok"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = stringResource(R.string.toggle_expand_all),
+                checked = settings.bukaSemua,
+                onCheckedChange = { v -> onUpdate { it.copy(bukaSemua = v) } },
+                testTag = "toggle_buka_semua"
+            )
+
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+            StudioLabel("Pengalaman & Performa")
+            SettingToggleRow(
+                label = "Animasi transisi halus",
+                checked = settings.animasiAktif,
+                onCheckedChange = { v -> onUpdate { it.copy(animasiAktif = v) } },
+                testTag = "toggle_animasi"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Getar saat mengetuk tombol",
+                checked = settings.haptikAktif,
+                onCheckedChange = { v -> onUpdate { it.copy(haptikAktif = v) } },
+                testTag = "toggle_haptik"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Tampilkan layar pembuka",
+                checked = settings.tampilSplash,
+                onCheckedChange = { v -> onUpdate { it.copy(tampilSplash = v) } },
+                testTag = "toggle_splash"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Biarkan layar tetap menyala",
+                checked = settings.tetapNyala,
+                onCheckedChange = { v -> onUpdate { it.copy(tetapNyala = v) } },
+                testTag = "toggle_keep_screen_on"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Simpan riwayat pencarian",
+                checked = settings.simpanRiwayatCari,
+                onCheckedChange = { v -> onUpdate { it.copy(simpanRiwayatCari = v) } },
+                testTag = "toggle_search_history"
+            )
+
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+            StudioLabel("Tab awal saat aplikasi dibuka")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StartupTab.entries.forEach { st ->
+                    SegmentChip(
+                        label = st.label,
+                        selected = settings.tabAwal == st,
+                        cornerRadiusDp = settings.sudut.radiusDp,
+                        onClick = { onUpdate { it.copy(tabAwal = st) } },
+                        testTag = "startup_tab_${st.key}"
+                    )
+                }
+            }
+
+            SettingToggleRow(
+                label = "Ingat komik terakhir yang dibuka",
+                checked = settings.ingatJudulTerakhir,
+                onCheckedChange = { v -> onUpdate { it.copy(ingatJudulTerakhir = v) } },
+                testTag = "toggle_remember_series"
+            )
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.5f))
+            SettingToggleRow(
+                label = "Cek pembaruan otomatis saat dibuka",
+                checked = settings.autoCekUpdate,
+                onCheckedChange = { v -> onUpdate { it.copy(autoCekUpdate = v) } },
+                testTag = "toggle_auto_update"
+            )
+
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+            StudioLabel("Lebar area baca (untuk tablet/layar lebar)")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ContentWidthMode.entries.forEach { w ->
+                    SegmentChip(
+                        label = w.label,
+                        selected = settings.lebarKonten == w,
+                        cornerRadiusDp = settings.sudut.radiusDp,
+                        onClick = { onUpdate { it.copy(lebarKonten = w) } },
+                        testTag = "width_mode_${w.key}"
+                    )
+                }
+            }
+
+            StudioLabel("Jeda ketik pencarian")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(0 to "Instan", 140 to "Seimbang", 300 to "Hemat daya").forEach { (ms, label) ->
+                    SegmentChip(
+                        label = label,
+                        selected = settings.debounceCariMs == ms,
+                        cornerRadiusDp = settings.sudut.radiusDp,
+                        onClick = { onUpdate { it.copy(debounceCariMs = ms) } },
+                        testTag = "debounce_$ms"
+                    )
+                }
+            }
+
+            StudioLabel("Batas hasil pencarian ($indexedRealmCount ranah terindeks)")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(0 to "Semua", 25 to "25 hasil", 50 to "50 hasil").forEach { (limit, label) ->
+                    SegmentChip(
+                        label = label,
+                        selected = settings.batasHasilCari == limit,
+                        cornerRadiusDp = settings.sudut.radiusDp,
+                        onClick = { onUpdate { it.copy(batasHasilCari = limit) } },
+                        testTag = "search_limit_$limit"
+                    )
+                }
+            }
+        }
+
+        // 6. Collapsed section: Lanjutan
+        CollapsibleSectionCard(
+            title = "Lanjutan",
+            subtitle = "Cadangan, cache, riwayat, reset progres, diagnostik, dan GitHub",
+            expanded = showAdvanced,
+            onToggle = { showAdvanced = !showAdvanced },
+            testTag = "toggle_advanced_settings"
+        ) {
+            StudioLabel("Sumber Pembaruan (GitHub)")
+            OutlinedTextField(
+                value = repoDraft,
+                onValueChange = {
+                    repoDraft = it
+                    onRepoChange(it)
+                },
+                label = { Text("Repositori GitHub (pemilik/nama)") },
+                singleLine = true,
+                shape = cornerShape,
+                colors = fieldColors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("update_repo_input")
+            )
+
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+            StudioLabel("Cadangan Komik Kustom ($customSeriesCount komik)")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val json = onExportCustomJson()
+                        clipboard.setText(AnnotatedString(json))
+                        onShowMessage(
+                            if (customSeriesCount == 0) {
+                                "Belum ada daftar komik kustom untuk diekspor."
+                            } else {
+                                "JSON daftar komik kustom disalin ke papan klip."
+                            }
+                        )
+                    },
+                    shape = cornerShape,
+                    border = BorderStroke(1.dp, palette.garis),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("export_custom_json_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = palette.ink
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Ekspor", color = palette.ink, style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(
+                    onClick = {
+                        importText = ""
+                        showImportDialog = true
+                    },
+                    shape = cornerShape,
+                    border = BorderStroke(1.dp, palette.garis),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("import_custom_json_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.Upload,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = palette.ink
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Impor", color = palette.ink, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+
+            HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+            StudioLabel("Pemeliharaan & Diagnostik")
+            OutlinedButton(
+                onClick = onClearUpdateCache,
+                shape = cornerShape,
+                border = BorderStroke(1.dp, palette.garis),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("clear_cache_button")
+            ) {
+                Icon(
+                    Icons.Outlined.CleaningServices,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = palette.ink
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    "Bersihkan Cache APK ($cacheLabel)",
+                    color = palette.ink,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            OutlinedButton(
+                onClick = { showClearHistoryDialog = true },
+                shape = cornerShape,
+                border = BorderStroke(1.dp, palette.garis),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("clear_history_button")
+            ) {
+                Icon(
+                    Icons.Outlined.History,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = palette.ink
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    "Hapus Riwayat Pencarian ($searchHistoryCount)",
+                    color = palette.ink,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            OutlinedButton(
+                onClick = { showResetProgressDialog = true },
+                shape = cornerShape,
+                border = BorderStroke(1.dp, palette.garis),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("reset_progress_button")
+            ) {
+                Icon(
+                    Icons.Outlined.BookmarkRemove,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = palette.ink
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    "Reset Penanda Posisi ($progressCount judul)",
+                    color = palette.ink,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    val report = onBuildDiagnostics()
+                    if (report.isNotBlank()) {
+                        clipboard.setText(AnnotatedString(report))
+                        onShowMessage("Laporan diagnostik disalin ke papan klip.")
+                    }
+                },
+                shape = cornerShape,
+                border = BorderStroke(1.dp, palette.garis),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("copy_diagnostics_button")
+            ) {
+                Icon(
+                    Icons.Outlined.BugReport,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = palette.ink
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    "Salin Laporan Diagnostik",
+                    color = palette.ink,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         }
 
@@ -1021,15 +1043,7 @@ fun DesignStudioScreen(
                         minLines = 4,
                         maxLines = 8,
                         shape = cornerShape,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = palette.ink,
-                            unfocusedTextColor = palette.ink,
-                            focusedBorderColor = palette.aksen,
-                            unfocusedBorderColor = palette.garis,
-                            focusedLabelColor = palette.aksen,
-                            unfocusedLabelColor = palette.redup,
-                            cursorColor = palette.aksen
-                        ),
+                        colors = fieldColors,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("import_json_textfield")
@@ -1045,14 +1059,94 @@ fun DesignStudioScreen(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.aksen,
                         contentColor = contrastTextFor(palette.aksen)
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Impor")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showImportDialog = false }) {
+                TextButton(
+                    onClick = { showImportDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Batal", color = palette.redup)
+                }
+            }
+        )
+    }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            containerColor = palette.surf,
+            titleContentColor = palette.ink,
+            textContentColor = palette.redup,
+            title = { Text("Hapus riwayat pencarian?") },
+            text = {
+                Text(
+                    text = "Semua kata kunci pencarian yang tersimpan akan dihapus.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.redup
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearHistoryDialog = false
+                        onClearSearchHistory()
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_clear_history_button")
+                ) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearHistoryDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Batal", color = palette.ink)
+                }
+            }
+        )
+    }
+
+    if (showResetProgressDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetProgressDialog = false },
+            containerColor = palette.surf,
+            titleContentColor = palette.ink,
+            textContentColor = palette.redup,
+            title = { Text("Reset penanda posisi?") },
+            text = {
+                Text(
+                    text = "Semua tanda posisi baca di setiap komik akan dihapus.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.redup
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetProgressDialog = false
+                        onResetProgress()
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_reset_progress_button")
+                ) {
+                    Text("Reset", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showResetProgressDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Batal", color = palette.ink)
                 }
             }
         )
@@ -1079,6 +1173,73 @@ private fun StudioCardSection(
             )
             Spacer(modifier = Modifier.height(10.dp))
             content()
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleSectionCard(
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    content: @Composable () -> Unit
+) {
+    val palette = LocalRanahPalette.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surf,
+        border = BorderStroke(1.dp, palette.garis),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Surface(
+                onClick = onToggle,
+                color = Color.Transparent,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(testTag)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.ink
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.redup
+                        )
+                    }
+                    Icon(
+                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = if (expanded) "Tutup $title" else "Buka $title",
+                        tint = palette.redup,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(color = palette.garis.copy(alpha = 0.6f))
+                    content()
+                }
+            }
         }
     }
 }

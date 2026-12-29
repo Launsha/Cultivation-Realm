@@ -263,8 +263,8 @@ fun RanahKultivasiTheme(
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = (base * 0.82f).sp,
-            lineHeight = (base * 0.82f * (lineMult - 0.1f).coerceAtLeast(1.12f)).sp
+            fontSize = (base * 0.82f).coerceAtLeast(12f).sp,
+            lineHeight = ((base * 0.82f).coerceAtLeast(12f) * (lineMult - 0.1f).coerceAtLeast(1.15f)).sp
         ),
         labelLarge = TextStyle(
             fontFamily = bodyFamily,

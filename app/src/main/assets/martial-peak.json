@@ -11,19 +11,19 @@
     "Daftar ranah di VS Battles Wiki"
   ],
   "ranah": [
-    { "nama": "Tempered Body", "han": "淬体境", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": ["Body Tempering"], "ciri": "Ranah pertama setiap kultivator manusia." },
-    { "nama": "Initial Element", "han": "开元境", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "Sudah mengumpulkan cukup Yuan Qi untuk dipakai pada jurus bela diri." },
-    { "nama": "Qi Transformation", "han": "", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "" },
-    { "nama": "Separation and Reunion", "han": "", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "" },
-    { "nama": "True Element", "han": "真元境", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "Yuan Qi dimurnikan menjadi Qi sejati (True Qi)." },
-    { "nama": "Immortal Ascension", "han": "", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "" },
-    { "nama": "Transcendent", "han": "超凡境", "kelompok": "Wilayah Tong Xuan", "tahap": "Tingkat 1–3 (bawah, tengah, atas)", "alias": [], "ciri": "" },
-    { "nama": "Saint", "han": "入圣境", "kelompok": "Wilayah Tong Xuan", "tahap": "Tingkat 1–3", "alias": ["Initial Saint"], "ciri": "True Qi dimurnikan menjadi Saint Qi." },
-    { "nama": "Saint King", "han": "圣王境", "kelompok": "Wilayah Star Field", "tahap": "Tingkat 1–3", "alias": [], "ciri": "" },
-    { "nama": "Origin Returning", "han": "返虚境", "kelompok": "Wilayah Star Field", "tahap": "Tingkat 1–3", "alias": ["Void Return (terjemahan mesin)"], "ciri": "Kunci utamanya adalah mengembangkan Shi (tekanan potensi) yang menekan lawan." },
-    { "nama": "Origin King", "han": "虚王境", "kelompok": "Wilayah Star Field", "tahap": "Tingkat 1–3", "alias": ["Void King"], "ciri": "" },
-    { "nama": "Dao Source", "han": "道源境", "kelompok": "Wilayah Star Boundary", "tahap": "Tingkat 1–3", "alias": ["Principle Source"], "ciri": "Domain dikembangkan sampai tingkat sempurna dan Saint Qi diubah menjadi Source Qi." },
-    { "nama": "Emperor", "han": "帝尊境", "kelompok": "Wilayah Star Boundary", "tahap": "Tingkat 1–3", "alias": ["Emperor Senior"], "ciri": "", "catatan": "Ada klasifikasi khusus di ranah ini: Pseudo-Great Emperor, Dao Seal, dan Half-Step Open Heaven." },
-    { "nama": "Open Heaven", "han": "开天境", "kelompok": "Wilayah Outer Universe (alam luar semesta)", "tahap": "Rank 1–9 (rendah, menengah, tinggi)", "alias": [], "ciri": "", "catatan": "Beberapa daftar menambahkan World Creation sebagai ranah ke-15." }
+    { "id": "martial-peak_base_0", "nama": "Tempered Body", "han": "淬体境", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": ["Body Tempering"], "ciri": "Ranah pertama setiap kultivator manusia." },
+    { "id": "martial-peak_base_1", "nama": "Initial Element", "han": "开元境", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "Sudah mengumpulkan cukup Yuan Qi untuk dipakai pada jurus bela diri." },
+    { "id": "martial-peak_base_2", "nama": "Qi Transformation", "han": "", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "" },
+    { "id": "martial-peak_base_3", "nama": "Separation and Reunion", "han": "", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "" },
+    { "id": "martial-peak_base_4", "nama": "True Element", "han": "真元境", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "Yuan Qi dimurnikan menjadi Qi sejati (True Qi)." },
+    { "id": "martial-peak_base_5", "nama": "Immortal Ascension", "han": "", "kelompok": "Wilayah dunia awal", "tahap": "Lapis 1–9", "alias": [], "ciri": "" },
+    { "id": "martial-peak_base_6", "nama": "Transcendent", "han": "超凡境", "kelompok": "Wilayah Tong Xuan", "tahap": "Tingkat 1–3 (bawah, tengah, atas)", "alias": [], "ciri": "" },
+    { "id": "martial-peak_base_7", "nama": "Saint", "han": "入圣境", "kelompok": "Wilayah Tong Xuan", "tahap": "Tingkat 1–3", "alias": ["Initial Saint"], "ciri": "True Qi dimurnikan menjadi Saint Qi." },
+    { "id": "martial-peak_base_8", "nama": "Saint King", "han": "圣王境", "kelompok": "Wilayah Star Field", "tahap": "Tingkat 1–3", "alias": [], "ciri": "" },
+    { "id": "martial-peak_base_9", "nama": "Origin Returning", "han": "返虚境", "kelompok": "Wilayah Star Field", "tahap": "Tingkat 1–3", "alias": ["Void Return (terjemahan mesin)"], "ciri": "Kunci utamanya adalah mengembangkan Shi (tekanan potensi) yang menekan lawan." },
+    { "id": "martial-peak_base_10", "nama": "Origin King", "han": "虚王境", "kelompok": "Wilayah Star Field", "tahap": "Tingkat 1–3", "alias": ["Void King"], "ciri": "" },
+    { "id": "martial-peak_base_11", "nama": "Dao Source", "han": "道源境", "kelompok": "Wilayah Star Boundary", "tahap": "Tingkat 1–3", "alias": ["Principle Source"], "ciri": "Domain dikembangkan sampai tingkat sempurna dan Saint Qi diubah menjadi Source Qi." },
+    { "id": "martial-peak_base_12", "nama": "Emperor", "han": "帝尊境", "kelompok": "Wilayah Star Boundary", "tahap": "Tingkat 1–3", "alias": ["Emperor Senior"], "ciri": "", "catatan": "Ada klasifikasi khusus di ranah ini: Pseudo-Great Emperor, Dao Seal, dan Half-Step Open Heaven." },
+    { "id": "martial-peak_base_13", "nama": "Open Heaven", "han": "开天境", "kelompok": "Wilayah Outer Universe (alam luar semesta)", "tahap": "Rank 1–9 (rendah, menengah, tinggi)", "alias": [], "ciri": "", "catatan": "Beberapa daftar menambahkan World Creation sebagai ranah ke-15." }
   ]
 }

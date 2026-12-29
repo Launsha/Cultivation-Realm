@@ -92,7 +92,7 @@ enum class CardStyle(val key: String, val label: String) {
 enum class StartupTab(val key: String, val label: String) {
     JELAJAH("jelajah", "Jelajah"),
     CARI("cari", "Cari"),
-    STUDIO("studio", "Gaya");
+    STUDIO("studio", "Pengaturan");
 
     companion object {
         fun fromKey(key: String?): StartupTab = entries.firstOrNull { it.key == key } ?: JELAJAH

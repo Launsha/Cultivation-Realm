@@ -29,7 +29,7 @@ import java.util.UUID
 enum class AppTab(val label: String) {
     JELAJAH("Jelajah"),
     CARI("Cari"),
-    STUDIO("Gaya");
+    STUDIO("Pengaturan");
 
     companion object {
         fun fromStartup(tab: StartupTab): AppTab = when (tab) {
@@ -49,7 +49,8 @@ sealed interface SeriesLoadState {
 data class UiMessage(
     val id: Long = System.nanoTime(),
     val text: String,
-    val showUndoDelete: Boolean = false
+    val showUndoDelete: Boolean = false,
+    val isWarning: Boolean = false
 )
 
 data class MainUiState(
@@ -116,8 +117,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(loadState = SeriesLoadState.Loading) }
             try {
                 baseSeries = repository.loadBaseSeries()
-                legacyRecords = repository.loadLegacyCustomRecords()
-                customSeriesList = repository.loadCustomSeries()
+                val legacyResult = repository.loadLegacyCustomRecords()
+                val customResult = repository.loadCustomSeries()
+                legacyRecords = legacyResult.items
+                customSeriesList = customResult.items
+                val warnings = listOfNotNull(customResult.warningMessage, legacyResult.warningMessage)
+                val combinedWarning = if (warnings.isNotEmpty()) warnings.joinToString("\n") else null
                 val merged = withContext(Dispatchers.Default) {
                     repository.combineSeries(baseSeries, legacyRecords, customSeriesList)
                 }
@@ -131,7 +136,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         loadState = SeriesLoadState.Success(merged),
                         activeSeriesIndex = restoredIdx,
-                        customSeriesCount = customSeriesList.size
+                        customSeriesCount = customSeriesList.size,
+                        message = if (combinedWarning != null) {
+                            UiMessage(text = combinedWarning, isWarning = true)
+                        } else {
+                            it.message
+                        }
                     )
                 }
             } catch (_: Exception) {

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,18 +42,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,43 +142,49 @@ fun AddSeriesSheet(
 ) {
     val isEditing = editingSeries != null
     val palette = LocalRanahPalette.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val shape = RoundedCornerShape(settings.sudut.radiusDp.dp)
 
-    var judul by remember(editingSeries?.id) { mutableStateOf(editingSeries?.judul.orEmpty()) }
-    var judulAsli by remember(editingSeries?.id) { mutableStateOf(editingSeries?.judulAsli.orEmpty()) }
-    var warna by remember(editingSeries?.id) {
-        mutableStateOf(editingSeries?.warna?.ifBlank { SERIES_ACCENT_SWATCHES.first().first } ?: SERIES_ACCENT_SWATCHES.first().first)
+    val initialJudul = remember(editingSeries?.id) { editingSeries?.judul.orEmpty() }
+    val initialJudulAsli = remember(editingSeries?.id) { editingSeries?.judulAsli.orEmpty() }
+    val initialWarna = remember(editingSeries?.id) {
+        editingSeries?.warna?.ifBlank { SERIES_ACCENT_SWATCHES.first().first } ?: SERIES_ACCENT_SWATCHES.first().first
     }
-    var status by remember(editingSeries?.id) {
-        mutableStateOf(editingSeries?.status?.ifBlank { "belum" } ?: "belum")
+    val initialStatus = remember(editingSeries?.id) {
+        editingSeries?.status?.ifBlank { "belum" } ?: "belum"
     }
-    var catatanStatus by remember(editingSeries?.id) { mutableStateOf(editingSeries?.catatanStatus.orEmpty()) }
-    var sumberLines by remember(editingSeries?.id) {
-        mutableStateOf(editingSeries?.sumber?.joinToString("\n").orEmpty())
+    val initialCatatanStatus = remember(editingSeries?.id) { editingSeries?.catatanStatus.orEmpty() }
+    val initialSumberLines = remember(editingSeries?.id) {
+        editingSeries?.sumber?.joinToString("\n").orEmpty()
     }
 
-    val realmDrafts = remember(editingSeries?.id) {
-        val list = mutableStateListOf<SeriesRealmDraft>()
+    var judul by remember(editingSeries?.id) { mutableStateOf(initialJudul) }
+    var judulAsli by remember(editingSeries?.id) { mutableStateOf(initialJudulAsli) }
+    var warna by remember(editingSeries?.id) { mutableStateOf(initialWarna) }
+    var status by remember(editingSeries?.id) { mutableStateOf(initialStatus) }
+    var catatanStatus by remember(editingSeries?.id) { mutableStateOf(initialCatatanStatus) }
+    var sumberLines by remember(editingSeries?.id) { mutableStateOf(initialSumberLines) }
+
+    val initialRealms = remember(editingSeries?.id) {
         if (editingSeries != null && editingSeries.ranah.isNotEmpty()) {
-            editingSeries.ranah.forEach { r ->
-                list.add(
-                    SeriesRealmDraft(
-                        id = r.id,
-                        nama = r.nama,
-                        han = r.han,
-                        tahap = r.tahap,
-                        kelompok = r.kelompok,
-                        aliasCsv = r.alias.joinToString(", "),
-                        ciri = r.ciri,
-                        catatan = r.catatan
-                    )
+            editingSeries.ranah.map { r ->
+                SeriesRealmDraft(
+                    id = r.id,
+                    nama = r.nama,
+                    han = r.han,
+                    tahap = r.tahap,
+                    kelompok = r.kelompok,
+                    aliasCsv = r.alias.joinToString(", "),
+                    ciri = r.ciri,
+                    catatan = r.catatan
                 )
             }
         } else {
-            list.add(SeriesRealmDraft())
+            listOf(SeriesRealmDraft())
         }
-        list
+    }
+
+    val realmDrafts = remember(editingSeries?.id) {
+        mutableStateListOf<SeriesRealmDraft>().apply { addAll(initialRealms) }
     }
 
     var expandedDraftId by remember(editingSeries?.id) {
@@ -181,6 +192,44 @@ fun AddSeriesSheet(
     }
     var showBulkPaste by remember { mutableStateOf(false) }
     var bulkPasteText by remember { mutableStateOf("") }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    var allowDismiss by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges by remember(editingSeries?.id) {
+        derivedStateOf {
+            judul != initialJudul ||
+                judulAsli != initialJudulAsli ||
+                warna != initialWarna ||
+                status != initialStatus ||
+                catatanStatus != initialCatatanStatus ||
+                sumberLines != initialSumberLines ||
+                bulkPasteText.isNotEmpty() ||
+                realmDrafts.toList() != initialRealms
+        }
+    }
+
+    val currentHasUnsavedChanges by rememberUpdatedState(hasUnsavedChanges)
+    val currentAllowDismiss by rememberUpdatedState(allowDismiss)
+
+    val attemptDismiss = {
+        if (currentHasUnsavedChanges && !currentAllowDismiss) {
+            showDiscardDialog = true
+        } else {
+            onDismiss()
+        }
+    }
+
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { targetValue ->
+            if (targetValue == SheetValue.Hidden && currentHasUnsavedChanges && !currentAllowDismiss) {
+                showDiscardDialog = true
+                false
+            } else {
+                true
+            }
+        }
+    )
 
     val accentColor = remember(warna, palette.aksen) { parseHexColor(warna, palette.aksen) }
 
@@ -197,8 +246,9 @@ fun AddSeriesSheet(
     )
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = attemptDismiss,
         sheetState = sheetState,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
         containerColor = palette.surf,
         contentColor = palette.ink,
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
@@ -231,7 +281,7 @@ fun AddSeriesSheet(
                     )
                 }
                 TextButton(
-                    onClick = onDismiss,
+                    onClick = attemptDismiss,
                     modifier = Modifier.testTag("add_series_cancel")
                 ) {
                     Text("Batal", color = palette.redup)
@@ -717,5 +767,46 @@ fun AddSeriesSheet(
                 )
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = palette.surf,
+            titleContentColor = palette.ink,
+            textContentColor = palette.redup,
+            title = {
+                Text(
+                    text = "Buang perubahan?",
+                    color = palette.ink
+                )
+            },
+            text = {
+                Text(
+                    text = "Perubahan yang belum disimpan akan hilang.",
+                    color = palette.redup
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        allowDismiss = true
+                        showDiscardDialog = false
+                        onDismiss()
+                    },
+                    modifier = Modifier.testTag("discard_changes_confirm")
+                ) {
+                    Text("Buang", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDiscardDialog = false },
+                    modifier = Modifier.testTag("discard_changes_keep_editing")
+                ) {
+                    Text("Lanjut mengedit", color = palette.ink)
+                }
+            }
+        )
     }
 }

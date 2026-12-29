@@ -1,12 +1,24 @@
 package com.example.data
 
 import android.content.Context
+import android.util.AtomicFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
+
+data class StorageLoadResult<T>(
+    val items: List<T>,
+    val warningMessage: String? = null
+)
 
 class CultivationRepository(private val context: Context) {
     private val customSeriesFile: File
@@ -28,24 +40,38 @@ class CultivationRepository(private val context: Context) {
         result
     }
 
-    suspend fun loadCustomSeries(): List<ManhuaSeries> = withContext(Dispatchers.IO) {
-        if (!customSeriesFile.exists()) return@withContext emptyList()
+    suspend fun loadCustomSeries(): StorageLoadResult<ManhuaSeries> = withContext(Dispatchers.IO) {
+        val rawBytes = try {
+            readAtomicBytes(customSeriesFile)
+        } catch (_: IOException) {
+            return@withContext StorageLoadResult(
+                items = emptyList(),
+                warningMessage = "Gagal membaca custom_series.json. Data tidak ditimpa."
+            )
+        } ?: return@withContext StorageLoadResult(emptyList())
+
         try {
-            val text = customSeriesFile.readText()
+            val text = String(rawBytes, Charsets.UTF_8)
             val arr = JSONArray(text)
             val list = mutableListOf<ManhuaSeries>()
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 list.add(parseSeries(obj, isCustom = true))
             }
-            list
+            StorageLoadResult(list)
         } catch (_: Exception) {
-            emptyList()
+            val backupName = backupCorruptFile("custom_series", rawBytes)
+            val warning = if (backupName != null) {
+                "File custom_series.json rusak dan dicadangkan ke $backupName sebelum ditimpa. Daftar komik kustom sementara dikosongkan."
+            } else {
+                "File custom_series.json rusak dan gagal dicadangkan. Daftar komik kustom sementara dikosongkan."
+            }
+            StorageLoadResult(items = emptyList(), warningMessage = warning)
         }
     }
 
     suspend fun saveCustomSeries(seriesList: List<ManhuaSeries>) = withContext(Dispatchers.IO) {
-        customSeriesFile.writeText(encodeSeriesToJson(seriesList, pretty = false))
+        writeAtomic(customSeriesFile, encodeSeriesToJson(seriesList, pretty = false))
     }
 
     fun encodeSeriesToJson(seriesList: List<ManhuaSeries>, pretty: Boolean = true): String {
@@ -112,10 +138,18 @@ class CultivationRepository(private val context: Context) {
         }
     }
 
-    suspend fun loadLegacyCustomRecords(): List<CustomRealmRecord> = withContext(Dispatchers.IO) {
-        if (!legacyCustomRealmsFile.exists()) return@withContext emptyList()
+    suspend fun loadLegacyCustomRecords(): StorageLoadResult<CustomRealmRecord> = withContext(Dispatchers.IO) {
+        val rawBytes = try {
+            readAtomicBytes(legacyCustomRealmsFile)
+        } catch (_: IOException) {
+            return@withContext StorageLoadResult(
+                items = emptyList(),
+                warningMessage = "Gagal membaca custom_realms.json. Data tidak ditimpa."
+            )
+        } ?: return@withContext StorageLoadResult(emptyList())
+
         try {
-            val text = legacyCustomRealmsFile.readText()
+            val text = String(rawBytes, Charsets.UTF_8)
             val arr = JSONArray(text)
             val records = mutableListOf<CustomRealmRecord>()
             for (i in 0 until arr.length()) {
@@ -146,9 +180,15 @@ class CultivationRepository(private val context: Context) {
                     )
                 )
             }
-            records
+            StorageLoadResult(records)
         } catch (_: Exception) {
-            emptyList()
+            val backupName = backupCorruptFile("custom_realms", rawBytes)
+            val warning = if (backupName != null) {
+                "File custom_realms.json rusak dan dicadangkan ke $backupName sebelum ditimpa. Data ranah kustom lama sementara dikosongkan."
+            } else {
+                "File custom_realms.json rusak dan gagal dicadangkan. Data ranah kustom lama sementara dikosongkan."
+            }
+            StorageLoadResult(items = emptyList(), warningMessage = warning)
         }
     }
 
@@ -174,7 +214,50 @@ class CultivationRepository(private val context: Context) {
             }
             arr.put(obj)
         }
-        legacyCustomRealmsFile.writeText(arr.toString())
+        writeAtomic(legacyCustomRealmsFile, arr.toString())
+    }
+
+    private fun readAtomicBytes(file: File): ByteArray? {
+        val atomicFile = AtomicFile(file)
+        return try {
+            atomicFile.readFully()
+        } catch (_: FileNotFoundException) {
+            null
+        }
+    }
+
+    private fun writeAtomic(file: File, content: String) {
+        writeAtomicBytes(file, content.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun writeAtomicBytes(file: File, bytes: ByteArray) {
+        val atomicFile = AtomicFile(file)
+        var fos: FileOutputStream? = null
+        try {
+            fos = atomicFile.startWrite()
+            fos.write(bytes)
+            fos.flush()
+            atomicFile.finishWrite(fos)
+        } catch (e: IOException) {
+            fos?.let { atomicFile.failWrite(it) }
+            throw e
+        }
+    }
+
+    private fun backupCorruptFile(filePrefix: String, rawBytes: ByteArray): String? {
+        return try {
+            val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
+            var backupFile = File(context.filesDir, "$filePrefix.corrupt-$timestamp.json")
+            var suffix = 1
+            while (backupFile.exists()) {
+                backupFile = File(context.filesDir, "$filePrefix.corrupt-$timestamp-$suffix.json")
+                suffix++
+            }
+            writeAtomicBytes(backupFile, rawBytes)
+            backupFile.name
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun combineSeries(

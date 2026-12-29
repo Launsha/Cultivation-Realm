@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,24 +31,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -61,7 +68,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +84,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -94,7 +101,6 @@ import com.example.ui.components.RealmCapsuleChip
 import com.example.ui.components.RealmCardItem
 import com.example.ui.components.RealmDetailSheet
 import com.example.ui.components.SearchScreen
-import com.example.ui.components.SegmentChip
 import com.example.ui.theme.LocalRanahPalette
 import com.example.ui.theme.contrastTextFor
 import com.example.ui.theme.parseHexColor
@@ -118,6 +124,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val palette = LocalRanahPalette.current
     val settings = state.settings
     val listState = rememberLazyListState()
+    val seriesTabListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val haptics = LocalHapticFeedback.current
 
@@ -138,7 +145,7 @@ fun MainScreen(viewModel: MainViewModel) {
         val result = snackbarHostState.showSnackbar(
             message = msg.text,
             actionLabel = if (msg.showUndoDelete) "Urungkan" else null,
-            duration = if (msg.showUndoDelete) SnackbarDuration.Long else SnackbarDuration.Short
+            duration = if (msg.showUndoDelete || msg.isWarning) SnackbarDuration.Long else SnackbarDuration.Short
         )
         if (result == SnackbarResult.ActionPerformed && msg.showUndoDelete) {
             viewModel.undoDeleteCustomSeries()
@@ -186,7 +193,25 @@ fun MainScreen(viewModel: MainViewModel) {
         if (activeSeries == null) emptyList() else buildDisplayEntries(activeSeries, settings)
     }
 
-    LaunchedEffect(state.scrollToRealmId, displayEntries, state.activeTab) {
+    // Auto-scroll series selector so the active series pill stays visible
+    LaunchedEffect(activeIndex, seriesList.size, state.activeTab) {
+        if (state.activeTab == AppTab.JELAJAH && seriesList.isNotEmpty() && activeIndex in seriesList.indices) {
+            if (settings.animasiAktif) {
+                seriesTabListState.animateScrollToItem(activeIndex)
+            } else {
+                seriesTabListState.scrollToItem(activeIndex)
+            }
+        }
+    }
+
+    // Exact count of LazyColumn items emitted before displayEntries:
+    // 0: app_header, 1: series_tabs (when non-empty), 2: hero_banner (when activeSeries != null), 3: toolbar
+    val entriesStartIndex = 1 +
+        (if (seriesList.isNotEmpty()) 1 else 0) +
+        (if (activeSeries != null) 1 else 0) +
+        1
+
+    LaunchedEffect(state.scrollToRealmId, displayEntries, state.activeTab, entriesStartIndex) {
         val targetId = state.scrollToRealmId ?: return@LaunchedEffect
         if (state.activeTab != AppTab.JELAJAH) return@LaunchedEffect
         val entryIdx = displayEntries.indexOfFirst { entry ->
@@ -198,7 +223,7 @@ fun MainScreen(viewModel: MainViewModel) {
             }
         }
         if (entryIdx >= 0) {
-            val targetIdx = (entryIdx + 4).coerceAtLeast(0)
+            val targetIdx = (entriesStartIndex + entryIdx).coerceAtLeast(0)
             if (settings.animasiAktif) {
                 listState.animateScrollToItem(index = targetIdx)
             } else {
@@ -226,7 +251,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     contentColor = contrastTextFor(activeAccent),
                     shape = CircleShape,
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
-                    modifier = Modifier.testTag("add_series_fab")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("add_series_fab")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Add,
@@ -235,7 +262,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Komik",
+                        text = "Tambah Komik",
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -279,6 +306,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                         LazyColumn(
                             state = listState,
+                            contentPadding = PaddingValues(bottom = 104.dp),
                             modifier = Modifier
                                 .widthIn(max = maxContentDp)
                                 .fillMaxSize()
@@ -291,42 +319,40 @@ fun MainScreen(viewModel: MainViewModel) {
                                 }
                             )
                         ) {
-                            // Compact app title
+                            // Item 0: Compact single-line app title
                             item(key = "app_header", contentType = "header") {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 18.dp, bottom = 10.dp),
+                                        .padding(top = 12.dp, bottom = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Bottom
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.main_title),
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            color = palette.ink
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.main_subtitle),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.redup,
-                                            modifier = Modifier.padding(top = 2.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = stringResource(R.string.app_name),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = palette.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
 
-                            // Series tabs
+                            // Item 1: Auto-scrolling series selector
                             if (seriesList.isNotEmpty()) {
                                 item(key = "series_tabs", contentType = "tabs") {
-                                    Row(
+                                    LazyRow(
+                                        state = seriesTabListState,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState())
-                                            .padding(bottom = 6.dp),
+                                            .padding(bottom = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        seriesList.forEachIndexed { index, series ->
+                                        itemsIndexed(
+                                            items = seriesList,
+                                            key = { _, series -> series.id }
+                                        ) { index, series ->
                                             val selected = index == activeIndex
                                             val tabAccent = if (settings.aksen == AccentSource.JUDUL) {
                                                 parseHexColor(series.warna, palette.aksen)
@@ -352,7 +378,9 @@ fun MainScreen(viewModel: MainViewModel) {
                                                     Text(
                                                         text = series.judul,
                                                         style = MaterialTheme.typography.labelLarge,
-                                                        color = if (selected) contrastTextFor(tabAccent) else palette.ink
+                                                        color = if (selected) contrastTextFor(tabAccent) else palette.ink,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                             }
@@ -361,7 +389,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                 }
                             }
 
-                            // Series Hero Banner Card
+                            // Item 2: Compact Series Hero Banner Card (max 120dp)
                             if (activeSeries != null) {
                                 item(key = "hero_banner_${activeSeries.id}", contentType = "hero") {
                                     val markedId = if (settings.tampilProgres) state.progressBySeries[activeSeries.id] else null
@@ -386,74 +414,57 @@ fun MainScreen(viewModel: MainViewModel) {
                                 }
                             }
 
-                            // Layout switcher + Sort control
+                            // Item 3: Single-row toolbar (realm count left, sort toggle right)
                             item(key = "toolbar", contentType = "toolbar") {
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .padding(top = 2.dp, bottom = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        LayoutMode.entries.forEach { layoutMode ->
-                                            SegmentChip(
-                                                label = layoutMode.label,
-                                                selected = settings.tata == layoutMode,
-                                                cornerRadiusDp = settings.sudut.radiusDp,
-                                                onClick = {
-                                                    viewModel.updateSettings { it.copy(tata = layoutMode) }
-                                                },
-                                                testTag = "layout_${layoutMode.key}"
-                                            )
-                                        }
+                                    if (activeSeries != null) {
+                                        Text(
+                                            text = stringResource(R.string.realm_count_format, activeSeries.ranah.size),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.redup,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.weight(1f))
                                     }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        onClick = {
+                                            viewModel.updateSettings { it.copy(terbalik = !it.terbalik) }
+                                        },
+                                        shape = RoundedCornerShape(settings.sudut.radiusDp.dp),
+                                        color = palette.surf,
+                                        border = BorderStroke(1.5.dp, palette.garis),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("sort_toggle_button")
                                     ) {
-                                        if (activeSeries != null) {
-                                            Text(
-                                                text = stringResource(R.string.realm_count_format, activeSeries.ranah.size),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = palette.redup
-                                            )
-                                        }
-                                        Surface(
-                                            onClick = {
-                                                viewModel.updateSettings { it.copy(terbalik = !it.terbalik) }
-                                            },
-                                            shape = RoundedCornerShape(settings.sudut.radiusDp.dp),
-                                            color = palette.surf,
-                                            border = BorderStroke(1.5.dp, palette.garis),
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("sort_toggle_button")
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (settings.terbalik) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
-                                                    contentDescription = null,
-                                                    tint = palette.ink,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Text(
-                                                    text = if (settings.terbalik) "Tertinggi di atas" else "Terendah di atas",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = palette.ink
-                                                )
-                                            }
+                                            Icon(
+                                                imageVector = if (settings.terbalik) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
+                                                contentDescription = null,
+                                                tint = palette.ink,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = if (settings.terbalik) "Tertinggi di atas" else "Terendah di atas",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = palette.ink,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
@@ -670,7 +681,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(top = 24.dp, bottom = 96.dp)
+                                                        .padding(top = 20.dp, bottom = 12.dp)
                                                 ) {
                                                     HorizontalDivider(color = palette.garis, thickness = 1.dp)
                                                     Spacer(modifier = Modifier.height(14.dp))
@@ -692,7 +703,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                             }
                                         } else {
                                             item(key = "bottom_spacer", contentType = "spacer") {
-                                                Spacer(modifier = Modifier.height(96.dp))
+                                                Spacer(modifier = Modifier.height(12.dp))
                                             }
                                         }
                                     }
@@ -828,6 +839,8 @@ private fun SeriesHeroCard(
         else -> null
     }
 
+    var menuExpanded by remember(series.id) { mutableStateOf(false) }
+
     Surface(
         shape = shape,
         color = palette.surf,
@@ -835,13 +848,14 @@ private fun SeriesHeroCard(
         shadowElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = 2.dp)
     ) {
         if (showArtwork && bannerRes != null) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (hasProgress) 196.dp else 178.dp)
+                    .heightIn(min = 96.dp, max = 120.dp)
+                    .height(114.dp)
             ) {
                 Image(
                     painter = painterResource(id = bannerRes),
@@ -855,8 +869,8 @@ private fun SeriesHeroCard(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.14f),
-                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Black.copy(alpha = 0.18f),
+                                    Color.Black.copy(alpha = 0.50f),
                                     Color.Black.copy(alpha = 0.86f)
                                 )
                             )
@@ -866,18 +880,18 @@ private fun SeriesHeroCard(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(seriesAccent)
-                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                                .padding(horizontal = 9.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = stringResource(
@@ -886,58 +900,63 @@ private fun SeriesHeroCard(
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = contrastTextFor(seriesAccent)
+                                color = contrastTextFor(seriesAccent),
+                                maxLines = 1
                             )
                         }
                         if (hasProgress) {
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .background(Color.White.copy(alpha = 0.24f))
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "$progressPct% • $markedRealmName",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
                     Text(
                         text = series.judul,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = series.judulAsli,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.86f)
-                    )
-                    if (series.catatanStatus.isNotBlank()) {
+                    if (series.judulAsli.isNotBlank()) {
                         Text(
-                            text = series.catatanStatus,
+                            text = series.judulAsli,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 2
+                            color = Color.White.copy(alpha = 0.86f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
         } else {
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 120.dp)
+                    .height(IntrinsicSize.Min)
+            ) {
                 Box(
                     modifier = Modifier
                         .width(6.dp)
-                        .height(if (series.isCustom) 130.dp else 110.dp)
+                        .fillMaxHeight()
                         .background(seriesAccent)
                 )
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(start = 12.dp, end = if (series.isCustom) 4.dp else 12.dp, top = 8.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -962,7 +981,8 @@ private fun SeriesHeroCard(
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = contrastTextFor(seriesAccent)
+                                    color = contrastTextFor(seriesAccent),
+                                    maxLines = 1
                                 )
                             }
                             if (series.isCustom) {
@@ -975,7 +995,8 @@ private fun SeriesHeroCard(
                                     Text(
                                         text = "Kustom",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = palette.redup
+                                        color = palette.redup,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -987,39 +1008,69 @@ private fun SeriesHeroCard(
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = "$progressPct%",
+                                        text = "$progressPct% • $markedRealmName",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.ink,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
-                        if (series.isCustom) {
-                            Row {
-                                if (onEditCustomSeries != null) {
-                                    IconButton(
-                                        onClick = onEditCustomSeries,
-                                        modifier = Modifier.testTag("edit_custom_series_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Edit,
-                                            contentDescription = "Edit daftar komik",
-                                            tint = palette.ink,
-                                            modifier = Modifier.size(20.dp)
+                        if (series.isCustom && (onEditCustomSeries != null || onDeleteCustomSeries != null)) {
+                            Box {
+                                IconButton(
+                                    onClick = { menuExpanded = true },
+                                    modifier = Modifier.testTag("custom_series_menu_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MoreVert,
+                                        contentDescription = "Menu daftar komik",
+                                        tint = palette.ink,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false },
+                                    containerColor = palette.surf
+                                ) {
+                                    if (onEditCustomSeries != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Edit", color = palette.ink) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Edit,
+                                                    contentDescription = null,
+                                                    tint = palette.ink
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                onEditCustomSeries()
+                                            },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("custom_series_menu_edit")
                                         )
                                     }
-                                }
-                                if (onDeleteCustomSeries != null) {
-                                    IconButton(
-                                        onClick = onDeleteCustomSeries,
-                                        modifier = Modifier.testTag("delete_custom_series_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = "Hapus daftar komik",
-                                            tint = palette.redup,
-                                            modifier = Modifier.size(20.dp)
+                                    if (onDeleteCustomSeries != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.DeleteOutline,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                onDeleteCustomSeries()
+                                            },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("custom_series_menu_delete")
                                         )
                                     }
                                 }
@@ -1028,21 +1079,20 @@ private fun SeriesHeroCard(
                     }
                     Text(
                         text = series.judul,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = palette.ink
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = if (series.isCustom) 10.dp else 0.dp)
                     )
                     if (series.judulAsli.isNotBlank()) {
                         Text(
                             text = series.judulAsli,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.redup
-                        )
-                    }
-                    if (series.catatanStatus.isNotBlank()) {
-                        Text(
-                            text = series.catatanStatus,
                             style = MaterialTheme.typography.bodySmall,
-                            color = palette.ink
+                            color = palette.redup,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = if (series.isCustom) 10.dp else 0.dp)
                         )
                     }
                 }
@@ -1062,7 +1112,7 @@ private fun FloatingBottomNavBar(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -1086,7 +1136,7 @@ private fun FloatingBottomNavBar(
                     val icon = when (tab) {
                         AppTab.JELAJAH -> if (selected) Icons.Filled.Explore else Icons.Outlined.Explore
                         AppTab.CARI -> if (selected) Icons.Filled.Search else Icons.Outlined.Search
-                        AppTab.STUDIO -> if (selected) Icons.Filled.Palette else Icons.Outlined.Palette
+                        AppTab.STUDIO -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
                     }
 
                     Surface(
@@ -1098,10 +1148,10 @@ private fun FloatingBottomNavBar(
                             .weight(1f)
                             .testTag("nav_tab_${tab.name.lowercase()}")
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Icon(
                                 imageVector = icon,
@@ -1109,11 +1159,15 @@ private fun FloatingBottomNavBar(
                                 tint = contentColor,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = tab.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = contentColor
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = contentColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
